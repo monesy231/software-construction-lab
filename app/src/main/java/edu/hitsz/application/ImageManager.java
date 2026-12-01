@@ -23,7 +23,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 统一管理图片加载和访问
+ * 统一加载 Android 图片资源，并按飞行物类型查找对应贴图。
  */
 public class ImageManager {
 
@@ -48,8 +48,10 @@ public class ImageManager {
     public static Bitmap FREEZE_SUPPLY_IMAGE;
 
     public static synchronized void initImage(Context context, GameDifficulty difficulty) {
+        // 持有 ApplicationContext，避免静态缓存间接引用 Activity 引发内存泄漏。
         Context appContext = context.getApplicationContext();
         if (!initialized) {
+            // 所有难度共用这些贴图，首次进入游戏时解码一次。
             HERO_IMAGE = BitmapFactory.decodeResource(appContext.getResources(), R.drawable.hero);
             MOB_ENEMY_IMAGE = BitmapFactory.decodeResource(appContext.getResources(), R.drawable.mob);
             ELITE_ENEMY_IMAGE = BitmapFactory.decodeResource(appContext.getResources(), R.drawable.elite);
@@ -66,6 +68,7 @@ public class ImageManager {
             BOMB_SUPPLY_IMAGE = BitmapFactory.decodeResource(appContext.getResources(), R.drawable.prop_bomb);
             FREEZE_SUPPLY_IMAGE = BitmapFactory.decodeResource(appContext.getResources(), R.drawable.prop_freeze);
 
+            // 飞行物按自己的类名获取贴图，不需要了解 Android 资源 ID。
             CLASSNAME_IMAGE_MAP.put(HeroAircraft.class.getName(), HERO_IMAGE);
             CLASSNAME_IMAGE_MAP.put(MobEnemy.class.getName(), MOB_ENEMY_IMAGE);
             CLASSNAME_IMAGE_MAP.put(EliteEnemy.class.getName(), ELITE_ENEMY_IMAGE);
@@ -87,6 +90,7 @@ public class ImageManager {
     }
 
     public static synchronized void setBackgroundImage(Context context, GameDifficulty difficulty) {
+        // 同一难度保留已解码的背景，难度切换时才重新读取。
         if (rawBackgroundImage != null && loadedDifficulty == difficulty) {
             if (BACKGROUND_IMAGE == null) {
                 BACKGROUND_IMAGE = rawBackgroundImage;
@@ -94,12 +98,7 @@ public class ImageManager {
             return;
         }
         Context appContext = context.getApplicationContext();
-        int bgResId = R.drawable.bg;
-        if (difficulty == GameDifficulty.NORMAL) {
-            bgResId = R.drawable.bg2;
-        } else if (difficulty == GameDifficulty.HARD) {
-            bgResId = R.drawable.bg5;
-        }
+        int bgResId = difficulty == null ? R.drawable.bg : difficulty.getBackgroundResId();
         rawBackgroundImage = BitmapFactory.decodeResource(appContext.getResources(), bgResId);
         loadedDifficulty = difficulty;
         BACKGROUND_IMAGE = rawBackgroundImage;
@@ -114,6 +113,7 @@ public class ImageManager {
                 && BACKGROUND_IMAGE.getHeight() == height) {
             return;
         }
+        // 每次从原图缩放，避免窗口反复变化后画质下降。
         BACKGROUND_IMAGE = Bitmap.createScaledBitmap(rawBackgroundImage, width, height, true);
     }
 

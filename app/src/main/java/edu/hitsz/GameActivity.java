@@ -20,6 +20,7 @@ import edu.hitsz.application.HardGame;
 import edu.hitsz.application.NormalGame;
 import edu.hitsz.music.MusicManager;
 
+/** 创建选定难度的游戏场景，并在主线程显示和保存本局结算。 */
 public class GameActivity extends Activity {
     static final String EXTRA_DIFFICULTY = "edu.hitsz.extra.DIFFICULTY";
     static final String EXTRA_AUDIO_ENABLED = "edu.hitsz.extra.AUDIO_ENABLED";
@@ -31,7 +32,7 @@ public class GameActivity extends Activity {
     private static final String STATE_RESULT_ROUND = "result_round";
     private static final int MSG_GAME_OVER = 1;
 
-    private final Handler mainHandler = new GameHandler(this);
+    private Handler mainHandler;
     private GameDifficulty difficulty;
     private Game game;
     private MusicManager musicManager;
@@ -39,6 +40,7 @@ public class GameActivity extends Activity {
     private ScoreEntry resultEntry;
     private boolean resumed;
     private boolean resultSaved;
+    // resultScore 为 null 时本局还没有结算，重建页面后也用它判断是否继续游戏。
     private Integer resultScore;
     private long resultTime;
     private String draftName;
@@ -50,6 +52,7 @@ public class GameActivity extends Activity {
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
 
         difficulty = GameDifficulty.fromName(getIntent().getStringExtra(EXTRA_DIFFICULTY));
+        // 页面因配置变化重建时，恢复成绩、结算时间、昵称草稿和本局编号。
         if (savedInstanceState != null && savedInstanceState.containsKey(STATE_RESULT_SCORE)) {
             resultScore = savedInstanceState.getInt(STATE_RESULT_SCORE);
             resultTime = savedInstanceState.getLong(STATE_RESULT_TIME);
@@ -59,12 +62,14 @@ public class GameActivity extends Activity {
         }
         boolean audioEnabled = getIntent().getBooleanExtra(EXTRA_AUDIO_ENABLED, true);
         musicManager = new MusicManager(this, audioEnabled);
-        IntConsumer onGameOver = score -> {
-            Message msg = Message.obtain(mainHandler, MSG_GAME_OVER, score, 0,
-                    System.currentTimeMillis());
-            mainHandler.sendMessage(msg);
-        };
+        Handler resultHandler = new GameHandler(this);
+        mainHandler = resultHandler;
+        // 游戏子线程发出结束消息，主线程收到后再操作结算界面。
+        IntConsumer onGameOver = score -> resultHandler
+                .obtainMessage(MSG_GAME_OVER, score, 0, System.currentTimeMillis())
+                .sendToTarget();
 
+        // 三种场景共用游戏流程，分别提供各自的难度参数。
         game = switch (difficulty) {
             case EASY -> new EasyGame(this, musicManager, onGameOver);
             case NORMAL -> new NormalGame(this, musicManager, onGameOver);
@@ -77,6 +82,7 @@ public class GameActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        // 已结束的对局继续显示结算，进行中的对局才恢复循环。
         if (resultScore == null) {
             game.resumeGame();
         }
@@ -86,6 +92,7 @@ public class GameActivity extends Activity {
     @Override
     protected void onPause() {
         resumed = false;
+        // 离开前台时暂停游戏循环，配乐由游戏生命周期一并管理。
         game.pauseGame();
         super.onPause();
     }
@@ -93,6 +100,7 @@ public class GameActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         if (resultScore != null) {
+            // 弹窗打开时直接保存输入框里的最新昵称。
             outState.putInt(STATE_RESULT_SCORE, resultScore);
             outState.putLong(STATE_RESULT_TIME, resultTime);
             outState.putString(STATE_RESULT_NAME, resultEntry == null
@@ -105,6 +113,7 @@ public class GameActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        // 销毁页面时清理待处理消息，关闭结算弹窗并释放音频资源。
         mainHandler.removeCallbacksAndMessages(null);
         if (resultDialog != null) {
             resultDialog.setOnCancelListener(null);
@@ -119,6 +128,7 @@ public class GameActivity extends Activity {
         if (!resumed || resultScore == null || isFinishing() || isDestroyed()) {
             return;
         }
+        // 保存成功后打开本局对应的难度榜，返回时直接回到菜单。
         if (resultSaved) {
             startActivity(ScoreBoardActivity.newIntent(this, difficulty));
             finish();
@@ -133,6 +143,7 @@ public class GameActivity extends Activity {
                 .setMessage(getString(R.string.result_message, difficulty.getDisplayName(), resultScore))
                 .setView(R.layout.dialog_score_entry)
                 .setNegativeButton(R.string.return_to_menu, (dialog, which) -> finish())
+                // 清除结算后重建页面，沿用 Intent 中的难度和音频设置。
                 .setNeutralButton(R.string.play_again, (dialog, which) -> {
                     resultScore = null;
                     recreate();
@@ -140,8 +151,10 @@ public class GameActivity extends Activity {
                 .setPositiveButton(R.string.save_result, null)
                 .setOnCancelListener(dialog -> finish())
                 .show();
+        // 结算与手动添加共用表单。结算分数由游戏提供，只让玩家填写昵称。
         resultEntry = new ScoreEntry(resultDialog, false);
         resultEntry.name.setText(draftName);
+        // 接管保存按钮，校验失败时保留弹窗和已输入的内容。
         resultDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> saveResult());
     }
 
@@ -150,12 +163,14 @@ public class GameActivity extends Activity {
         if (playerName == null) {
             return;
         }
+        // 保存时固定本局数据，后台写入后再由主线程处理结果。
+        GameDifficulty selected = difficulty;
         int score = resultScore;
         long playedAt = resultTime;
         String round = resultRound;
         setSavePending(true);
         ScoreStorage.run(this, dao -> {
-            dao.add(difficulty, playerName, score, playedAt, round);
+            dao.add(selected, playerName, score, playedAt, round);
             return null;
         }).whenCompleteAsync((unused, failure) -> {
             if (isFinishing() || isDestroyed()) {
@@ -163,6 +178,7 @@ public class GameActivity extends Activity {
             }
             if (failure != null) {
                 Log.e(TAG, "Could not save game result", failure);
+                // 保留弹窗和昵称，恢复按钮供玩家重试。
                 setSavePending(false);
                 resultEntry.name.setError(getString(R.string.ranking_save_failed));
                 return;
@@ -173,6 +189,7 @@ public class GameActivity extends Activity {
     }
 
     private void setSavePending(boolean pending) {
+        // 写入期间暂时锁定输入和按钮，避免重复保存或提前离开结算。
         resultEntry.name.setEnabled(!pending);
         resultDialog.setCancelable(!pending);
         resultDialog.setCanceledOnTouchOutside(!pending);
@@ -181,6 +198,7 @@ public class GameActivity extends Activity {
         resultDialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(!pending);
     }
 
+    /** 用主线程 Handler 接收子线程结算消息；static 内部类配合 WeakReference 防止内存泄漏。 */
     private static final class GameHandler extends Handler {
         private final WeakReference<GameActivity> activityRef;
 
@@ -192,18 +210,14 @@ public class GameActivity extends Activity {
         @Override
         public void handleMessage(Message msg) {
             GameActivity activity = activityRef.get();
-            if (activity == null) {
+            if (activity == null || msg.what != MSG_GAME_OVER) {
                 return;
             }
-            switch (msg.what) {
-                case MSG_GAME_OVER -> {
-                    activity.resultScore = msg.arg1;
-                    activity.resultTime = (Long) msg.obj;
-                    activity.resultRound = UUID.randomUUID().toString();
-                    activity.showPendingResult();
-                }
-                default -> { }
-            }
+            activity.resultScore = msg.arg1;
+            activity.resultTime = (Long) msg.obj;
+            // 本局编号用于识别重复提交，页面重建后也会沿用。
+            activity.resultRound = UUID.randomUUID().toString();
+            activity.showPendingResult();
         }
     }
 }

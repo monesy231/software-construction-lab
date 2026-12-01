@@ -6,6 +6,7 @@ import edu.hitsz.bullet.BaseBullet;
 import java.util.Collections;
 import java.util.List;
 
+/** 具体策略：不发射子弹（用于普通敌机及默认状态）。 */
 public class NoShootStrategy implements ShootStrategy {
 
     @Override

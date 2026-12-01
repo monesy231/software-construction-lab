@@ -10,14 +10,15 @@ public class BossEnemy extends AbstractEnemy {
 
     public BossEnemy(int locationX, int locationY, int speedX, int speedY, int hp) {
         super(locationX, locationY, speedX, speedY, hp);
-        setShootNum(25);
-        setPower(25);
-        setDirection(1);
-        setShootStrategy(new CircleShootStrategy());
+        // Boss 以自身为中心发射一圈子弹。
+        shootNum = 25;
+        power = 25;
+        shootStrategy = new CircleShootStrategy();
     }
 
     @Override
     public void forward() {
+        // 用贴图半宽判定反弹边界，让整架 Boss 留在屏幕内。
         locationX += speedX;
         int halfW = getWidth() / 2;
         if (locationX <= halfW || locationX >= Main.WINDOW_WIDTH - halfW) {
@@ -33,6 +34,7 @@ public class BossEnemy extends AbstractEnemy {
 
     @Override
     public int onBomb() {
+        // Boss 免疫炸弹与冰冻道具效果。
         System.out.println("Boss 敌机不受炸弹影响");
         return 0;
     }

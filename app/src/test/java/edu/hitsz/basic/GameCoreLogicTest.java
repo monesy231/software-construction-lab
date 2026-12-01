@@ -87,6 +87,7 @@ public class GameCoreLogicTest {
         assertEquals(5, enemy.getBaseSpeedY());
         assertEquals(3, enemy.getSpeedY());
 
+        // 减速期间升级原始速度，到期后应恢复到升级后的数值。
         enemy.setSpeedY(enemy.getBaseSpeedY() + 1);
         assertEquals(6, enemy.getBaseSpeedY());
         assertEquals(3, enemy.getSpeedY());
@@ -138,6 +139,7 @@ public class GameCoreLogicTest {
         BossEnemy boss = new BossEnemy(256, 80, 3, 0, 300);
         EnemyBullet bullet = new EnemyBullet(120, 200, 0, 6, 10);
 
+        // 一次炸弹通知覆盖击落、扣血和免疫三种反应。
         PropSubject bombSubject = new BombPropSubject();
         bombSubject.addObserver(mob);
         bombSubject.addObserver(elite);

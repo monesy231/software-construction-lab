@@ -2,6 +2,7 @@ package edu.hitsz.thread;
 
 import edu.hitsz.aircraft.HeroAircraft;
 
+/** 在独立线程维持限时火力效果，游戏循环可继续运行。 */
 public class FirePowerRunnable implements Runnable {
 
     public enum FirePowerMode {
@@ -36,6 +37,7 @@ public class FirePowerRunnable implements Runnable {
             Thread.currentThread().interrupt();
         }
 
+        // 只恢复本次生效的弹道，避免旧道具提前结束刚拾取的新效果。
         heroAircraft.recoverStraightShoot(version);
     }
 }

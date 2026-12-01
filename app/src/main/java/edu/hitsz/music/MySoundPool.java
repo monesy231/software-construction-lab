@@ -24,6 +24,7 @@ public class MySoundPool {
     );
 
     private final SoundPool soundPool;
+    // SoundPool 用样本 ID 标识音效，另记录加载完成和等待补播的样本。
     private final Map<String, Integer> soundPoolMap = new HashMap<>();
     private final Set<Integer> loadedSamples = new HashSet<>();
     private final Set<Integer> pendingSamples = new HashSet<>();
@@ -40,6 +41,7 @@ public class MySoundPool {
                 .setAudioAttributes(audioAttributes)
                 .setMaxStreams(MAX_STREAMS)
                 .build();
+        // 提前注册异步加载回调。样本就绪后补播一次仍在等待的关键音效。
         soundPool.setOnLoadCompleteListener((pool, sampleId, status) -> {
             if (status != 0) {
                 return;
@@ -71,6 +73,7 @@ public class MySoundPool {
                 return;
             }
             if (!loadedSamples.contains(sampleId)) {
+                // 尚未加载时只保留炸弹和游戏结束音效，同一种最多等待一次。
                 if (isCriticalEffect(effect)) {
                     pendingSamples.add(sampleId);
                 }
@@ -86,6 +89,7 @@ public class MySoundPool {
                 return;
             }
             paused = true;
+            // 放弃未播放的旧事件，避免回到游戏时突然补播。
             pendingSamples.clear();
         }
         soundPool.autoPause();
@@ -110,6 +114,7 @@ public class MySoundPool {
             pendingSamples.clear();
             loadedSamples.clear();
         }
+        // 解除加载回调后再释放音效池。
         soundPool.setOnLoadCompleteListener(null);
         soundPool.release();
     }
@@ -124,6 +129,7 @@ public class MySoundPool {
     }
 
     private int priorityForEffect(String effect) {
+        // 并发播放达到上限时优先保留关键音效。
         return isCriticalEffect(effect) ? 2 : 1;
     }
 

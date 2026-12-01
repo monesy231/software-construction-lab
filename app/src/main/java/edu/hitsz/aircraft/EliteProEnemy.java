@@ -3,7 +3,7 @@ package edu.hitsz.aircraft;
 import edu.hitsz.strategy.ScatterShootStrategy;
 
 /**
- * 王牌敌机。
+ * 王牌敌机，使用三发散射，受到炸弹时扣血。
  */
 public class EliteProEnemy extends AbstractEnemy {
 
@@ -11,10 +11,9 @@ public class EliteProEnemy extends AbstractEnemy {
 
     public EliteProEnemy(int locationX, int locationY, int speedX, int speedY, int hp) {
         super(locationX, locationY, speedX, speedY, hp);
-        setShootNum(3);
-        setPower(20);
-        setDirection(1);
-        setShootStrategy(new ScatterShootStrategy());
+        shootNum = 3;
+        power = 20;
+        shootStrategy = new ScatterShootStrategy();
     }
 
     @Override
@@ -26,6 +25,7 @@ public class EliteProEnemy extends AbstractEnemy {
     public int onBomb() {
         decreaseHp(BOMB_DAMAGE);
         System.out.println("王牌敌机被炸弹击中：掉血 " + BOMB_DAMAGE);
+        // 只有炸弹击落敌机时才把分数交给游戏结算。
         return notValid() ? getScore() : 0;
     }
 

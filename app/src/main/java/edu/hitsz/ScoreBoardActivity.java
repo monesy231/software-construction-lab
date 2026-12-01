@@ -20,6 +20,7 @@ import java.util.concurrent.CompletableFuture;
 import edu.hitsz.application.GameDifficulty;
 import edu.hitsz.score.ScoreRecord;
 
+/** 按难度显示本地排行榜，支持手动添加和删除成绩。 */
 public class ScoreBoardActivity extends Activity {
     private static final String TAG = "ScoreBoardActivity";
     private GameDifficulty difficulty;
@@ -38,6 +39,7 @@ public class ScoreBoardActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_score_board);
 
+        // 在布局原有留白上加系统栏和刘海的安全距离。
         View page = findViewById(R.id.ranking_page);
         Insets contentPadding = Insets.of(page.getPaddingLeft(), page.getPaddingTop(),
                 page.getPaddingRight(), page.getPaddingBottom());
@@ -49,6 +51,7 @@ public class ScoreBoardActivity extends Activity {
             return windowInsets;
         });
 
+        // 页面重建时恢复选中的难度，首次打开则读取入口传入的难度。
         String selected = savedInstanceState == null
                 ? getIntent().getStringExtra(GameActivity.EXTRA_DIFFICULTY)
                 : savedInstanceState.getString(GameActivity.EXTRA_DIFFICULTY);
@@ -73,6 +76,7 @@ public class ScoreBoardActivity extends Activity {
                 next = GameDifficulty.HARD;
             }
             if (next != difficulty) {
+                // 切换难度时清空旧榜并回到列表顶部。
                 difficulty = next;
                 list.setSelection(0);
                 reload(true);
@@ -84,6 +88,7 @@ public class ScoreBoardActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // 从其他页面返回时重新查询，显示刚保存的成绩。
         reload(false);
     }
 
@@ -95,6 +100,7 @@ public class ScoreBoardActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        // 页面销毁时关闭仍由它持有的弹窗。
         if (activeDialog != null) {
             activeDialog.dismiss();
         }
@@ -102,12 +108,14 @@ public class ScoreBoardActivity extends Activity {
     }
 
     private void reload(boolean clearRows) {
+        // 为每次查询编号，快速切换难度时只采用最后一次查询结果。
         int request = ++loadRequest;
         GameDifficulty selected = difficulty;
         emptyState.setText(R.string.ranking_loading);
         if (clearRows) {
             adapter.replace(List.of());
         }
+        // 在后台查库，再回到主线程更新列表和空状态提示。
         ScoreStorage.run(this, dao -> dao.findByDifficulty(selected))
                 .whenCompleteAsync((records, failure) -> {
                     if (isFinishing() || isDestroyed() || request != loadRequest) {
@@ -125,6 +133,7 @@ public class ScoreBoardActivity extends Activity {
     }
 
     private void showAddDialog() {
+        // 新记录写入弹窗打开时的榜单。
         GameDifficulty selected = difficulty;
         activeDialog = new AlertDialog.Builder(this)
                 .setTitle(getString(R.string.ranking_add_title, selected.getDisplayName()))
@@ -134,6 +143,7 @@ public class ScoreBoardActivity extends Activity {
                 .show();
         AlertDialog dialog = activeDialog;
         ScoreEntry entry = new ScoreEntry(dialog, true);
+        // 接管保存按钮，输入有误时保留弹窗供修改。
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             String name = entry.readName();
             if (name == null) {
@@ -152,6 +162,7 @@ public class ScoreBoardActivity extends Activity {
     }
 
     private void confirmDelete(ScoreRecord record) {
+        // 确认后用记录 ID 和当前难度删除指定成绩。
         GameDifficulty selected = difficulty;
         activeDialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.ranking_delete_title)
@@ -168,6 +179,7 @@ public class ScoreBoardActivity extends Activity {
 
     private void completeMutation(AlertDialog dialog, CompletableFuture<?> operation,
                                   int failureMessage) {
+        // 保存或删除期间禁用按钮，避免同一次操作被重复提交。
         setMutationPending(dialog, true);
         operation.whenCompleteAsync((result, failure) -> {
             if (isFinishing() || isDestroyed()) {
@@ -179,6 +191,7 @@ public class ScoreBoardActivity extends Activity {
                 Toast.makeText(this, failureMessage, Toast.LENGTH_LONG).show();
                 return;
             }
+            // 操作成功后以数据库中的最新成绩刷新榜单。
             dialog.dismiss();
             reload(false);
         }, getMainExecutor());

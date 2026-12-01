@@ -20,8 +20,9 @@ import java.util.Objects;
 import edu.hitsz.application.GameDifficulty;
 import edu.hitsz.score.ScoreRecord;
 
-/** File-backed implementation for the file storage stage of Lab 4. */
+/** 实验四文件存储阶段的实现，用 JSON 保存排行榜。 */
 public final class FileScoreDao implements ScoreDao {
+    // 多个 DAO 实例共用同一把锁，避免同时读写同一个文件。
     private static final Object FILE_LOCK = new Object();
     private static final String NEXT_ID = "nextId";
     private static final String RECORDS = "records";
@@ -31,6 +32,7 @@ public final class FileScoreDao implements ScoreDao {
     private static final String TIME = "time";
     private static final String DIFFICULTY = "difficulty";
     private static final String ROUND_ID = "roundId";
+    // 依次按分数、时间和记录 ID 降序排列，与数据库实现保持一致。
     private static final Comparator<ScoreRecord> RANK_ORDER = Comparator
             .comparingInt(ScoreRecord::score)
             .thenComparingLong(ScoreRecord::playedAt)
@@ -50,6 +52,7 @@ public final class FileScoreDao implements ScoreDao {
             try {
                 JSONObject data = read();
                 JSONArray rows = data.getJSONArray(RECORDS);
+                // 游戏结算按局号去重，手动添加没有局号。
                 if (roundId != null && containsRound(rows, roundId)) {
                     return;
                 }
@@ -61,6 +64,7 @@ public final class FileScoreDao implements ScoreDao {
                         .put(TIME, playedAt)
                         .put(DIFFICULTY, difficulty.name())
                         .put(ROUND_ID, roundId));
+                // 下一个 ID 和成绩一起写入，删除后也不会复用旧 ID。
                 data.put(NEXT_ID, Math.incrementExact(id));
                 write(data);
             } catch (IOException | JSONException e) {
@@ -84,6 +88,7 @@ public final class FileScoreDao implements ScoreDao {
             try {
                 List<ScoreRecord> scores = new ArrayList<>();
                 JSONArray rows = read().getJSONArray(RECORDS);
+                // 先挑出本难度的成绩，再对这些成绩排序。
                 for (int i = 0; i < rows.length(); i++) {
                     JSONObject row = rows.getJSONObject(i);
                     if (difficulty.name().equals(row.getString(DIFFICULTY))) {
@@ -107,6 +112,7 @@ public final class FileScoreDao implements ScoreDao {
                 JSONArray rows = data.getJSONArray(RECORDS);
                 for (int i = 0; i < rows.length(); i++) {
                     JSONObject row = rows.getJSONObject(i);
+                    // 找到同一难度的指定记录后再重写文件。
                     if (row.getLong(ID) == id && difficulty.name().equals(row.getString(DIFFICULTY))) {
                         rows.remove(i);
                         write(data);
@@ -124,6 +130,7 @@ public final class FileScoreDao implements ScoreDao {
         try {
             return new JSONObject(new String(file.readFully(), StandardCharsets.UTF_8));
         } catch (FileNotFoundException e) {
+            // 首次使用返回空榜。已有文件读不到时把错误交给调用方。
             if (file.getBaseFile().exists()) {
                 throw e;
             }
@@ -132,6 +139,7 @@ public final class FileScoreDao implements ScoreDao {
     }
 
     private void write(JSONObject data) throws IOException {
+        // 写完才替换旧文件，写入失败时保留上一次成功保存的内容。
         FileOutputStream output = file.startWrite();
         try {
             output.write(data.toString().getBytes(StandardCharsets.UTF_8));

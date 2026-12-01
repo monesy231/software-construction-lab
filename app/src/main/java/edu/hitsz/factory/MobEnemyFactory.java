@@ -3,6 +3,7 @@ import edu.hitsz.aircraft.AbstractEnemy;
 import edu.hitsz.aircraft.MobEnemy;
 import edu.hitsz.application.ImageManager;
 
+/** 具体敌机工厂：创建普通敌机。 */
 public class MobEnemyFactory extends EnemyFactory {
 
     private static final int MOB_ENEMY_HP = 25;

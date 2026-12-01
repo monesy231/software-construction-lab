@@ -8,7 +8,7 @@ import edu.hitsz.strategy.ShootStrategy;
 import java.util.List;
 
 /**
- * 所有种类飞机的抽象父类
+ * 所有种类飞机的抽象父类；同时作为策略模式上下文，将开火行为委托给 ShootStrategy。
  */
 public abstract class AbstractAircraft extends AbstractFlyingObject {
 
@@ -16,6 +16,7 @@ public abstract class AbstractAircraft extends AbstractFlyingObject {
     protected int hp;
     protected int shootNum = 1;
     protected int power = 0;
+    // 屏幕坐标的 Y 轴向下，敌机默认向下射击。
     protected int direction = 1;
     protected ShootStrategy shootStrategy = new NoShootStrategy();
 
@@ -37,6 +38,7 @@ public abstract class AbstractAircraft extends AbstractFlyingObject {
         if (amount <= 0) {
             return;
         }
+        // 回血不能超过初始生命上限 maxHp。
         hp = hp + amount;
         if (hp > maxHp) {
             hp = maxHp;
@@ -90,6 +92,7 @@ public abstract class AbstractAircraft extends AbstractFlyingObject {
     }
 
     public List<BaseBullet> shoot() {
+        // 飞机提供射击参数，当前策略负责决定弹道和生成子弹。
         return shootStrategy.shoot(this);
     }
 }

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 统一设置排行榜颜色，适配器用单独的配色突出第一名。 -->
     <color name="rank_text">#F1F7FF</color>
     <color name="rank_muted">#C7DAF2</color>
     <color name="rank_background">#10253B</color>
@@ -10,6 +11,7 @@
     <color name="rank_delete">#FFADAB</color>
     <dimen name="rank_delete_width">48dp</dimen>
 
+    <!-- 三个难度按钮平分筛选区域的宽度。 -->
     <style name="RankDifficulty" parent="android:style/Widget.Material.CompoundButton.RadioButton">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">wrap_content</item>
@@ -19,6 +21,7 @@
         <item name="android:textSize">15sp</item>
     </style>
 
+    <!-- 表头与成绩行使用同一套列宽，昵称列占用剩余空间。 -->
     <style name="RankColumn">
         <item name="android:layout_height">wrap_content</item>
         <item name="android:textColor">@color/rank_text</item>
@@ -36,6 +39,7 @@
         <item name="android:paddingEnd">4dp</item>
     </style>
 
+    <!-- 分数列保留足够宽度，供大分数单行显示。 -->
     <style name="RankPointsColumn" parent="RankColumn">
         <item name="android:layout_width">88dp</item>
         <item name="android:gravity">end</item>

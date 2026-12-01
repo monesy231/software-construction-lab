@@ -6,6 +6,7 @@ import edu.hitsz.bullet.BaseBullet;
 import java.util.LinkedList;
 import java.util.List;
 
+/** 具体策略：对称双排平行直射（横向偏移由 (i * 2 - shootNum + 1) * 11 计算）。 */
 public class DoubleStraightShootStrategy implements ShootStrategy {
 
     @Override

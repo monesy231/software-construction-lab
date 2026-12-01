@@ -27,6 +27,7 @@ public class HeroAircraftTest {
     public void setUp() {
         TestBitmapHelper.initStubImages();
         heroAircraft = HeroAircraft.getInstance();
+        // 英雄机是单例，每条用例开始前恢复开局状态。
         heroAircraft.resetState();
     }
 
@@ -87,6 +88,7 @@ public class HeroAircraftTest {
         int circleVersion = heroAircraft.activateCircleShoot();
         assertTrue(heroAircraft.getShootStrategy() instanceof CircleShootStrategy);
 
+        // 旧道具先到期时，当前的环形火力仍应保留。
         heroAircraft.recoverStraightShoot(scatterVersion);
         assertTrue(heroAircraft.getShootStrategy() instanceof CircleShootStrategy);
 

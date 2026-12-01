@@ -3,6 +3,7 @@ import edu.hitsz.aircraft.AbstractEnemy;
 import edu.hitsz.aircraft.EliteProEnemy;
 import edu.hitsz.application.ImageManager;
 
+/** 具体敌机工厂：创建王牌敌机。 */
 public class EliteProEnemyFactory extends EnemyFactory {
 
     private static final int ELITE_PRO_ENEMY_HP = 85;

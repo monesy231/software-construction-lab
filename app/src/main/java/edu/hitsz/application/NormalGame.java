@@ -1,5 +1,6 @@
 package edu.hitsz.application;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 
 import java.util.function.IntConsumer;
@@ -9,7 +10,9 @@ import edu.hitsz.music.MusicManager;
 /**
  * 模板模式具体类：普通模式。
  * 随时间提升敌机产生频率、敌机速度和敌机血量；Boss 血量保持固定。
+ * 由 GameActivity 创建并传入音频管理器和结算回调，无需 XML 构造方法。
  */
+@SuppressLint("ViewConstructor")
 public class NormalGame extends Game {
 
     public NormalGame(Context context, MusicManager musicManager, IntConsumer onGameOver) {
@@ -39,6 +42,7 @@ public class NormalGame extends Game {
             return;
         }
 
+        // 每次升级缩短刷怪间隔，保留最小间隔。
         if (enemySpawnCycle > 12) {
             enemySpawnCycle -= 2;
         }

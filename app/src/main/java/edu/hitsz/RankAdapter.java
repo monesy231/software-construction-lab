@@ -16,6 +16,7 @@ import java.util.function.Consumer;
 
 import edu.hitsz.score.ScoreRecord;
 
+/** 将已排好序的成绩绑定到 ListView 的各行。 */
 final class RankAdapter extends BaseAdapter {
     private final LayoutInflater inflater;
     private final Consumer<ScoreRecord> deleteAction;
@@ -27,6 +28,7 @@ final class RankAdapter extends BaseAdapter {
     RankAdapter(Context context, Consumer<ScoreRecord> deleteAction) {
         inflater = LayoutInflater.from(context);
         this.deleteAction = deleteAction;
+        // 日期和时间沿用手机的显示格式，名次和分数不加千位分隔符。
         dateFormat = DateFormat.getDateFormat(context);
         timeFormat = DateFormat.getTimeFormat(context);
         numberFormat = NumberFormat.getIntegerInstance();
@@ -35,6 +37,7 @@ final class RankAdapter extends BaseAdapter {
 
     void replace(List<ScoreRecord> records) {
         this.records = records;
+        // 数据源更新后通知列表重新绑定可见行。
         notifyDataSetChanged();
     }
 
@@ -50,6 +53,7 @@ final class RankAdapter extends BaseAdapter {
 
     @Override
     public long getItemId(int position) {
+        // 列表排序会变，记录 ID 始终对应同一条成绩。
         return getItem(position).id();
     }
 
@@ -60,6 +64,7 @@ final class RankAdapter extends BaseAdapter {
 
     @Override
     public View getView(int position, View convertView, ViewGroup parent) {
+        // 复用列表行，并用 ViewHolder 缓存子控件。
         if (convertView == null) {
             convertView = inflater.inflate(R.layout.item_rank, parent, false);
             convertView.setTag(new ViewHolder(convertView));
@@ -74,10 +79,12 @@ final class RankAdapter extends BaseAdapter {
         row.points.setText(numberFormat.format(record.score()));
         row.time.setText(context.getString(R.string.ranking_date_time,
                 dateFormat.format(playedAt), timeFormat.format(playedAt)));
+        // 复用行时重新设置颜色，只突出当前第一名。
         convertView.setBackgroundColor(context.getColor(
                 position == 0 ? R.color.rank_top_background : R.color.rank_background));
         row.place.setTextColor(context.getColor(
                 position == 0 ? R.color.rank_top_text : R.color.rank_text));
+        // 让读屏播报删除目标，点击时传回这一行绑定的成绩。
         row.delete.setContentDescription(context.getString(
                 R.string.ranking_delete_label, rank, record.playerName()));
         row.delete.setOnClickListener(view -> deleteAction.accept(record));

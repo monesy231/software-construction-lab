@@ -7,12 +7,13 @@ import edu.hitsz.strategy.ScatterShootStrategy;
 import edu.hitsz.strategy.StraightShootStrategy;
 
 /**
- * 英雄飞机，游戏玩家操控
+ * 英雄飞机（单例模式），由游戏玩家操控。
  */
 public class HeroAircraft extends AbstractAircraft {
 
     private static HeroAircraft instance;
 
+    // 每次切换火力或重置状态递增版本号，使尚未到期的旧恢复线程失效。
     private int fireVersion = 0;
 
     private HeroAircraft(int locationX, int locationY, int speedX, int speedY, int hp) {
@@ -21,6 +22,7 @@ public class HeroAircraft extends AbstractAircraft {
     }
 
     public static synchronized HeroAircraft getInstance() {
+        // 游戏共用一架英雄机，首次开局时创建。
         if (instance == null) {
             instance = new HeroAircraft(
                     Main.WINDOW_WIDTH / 2,
@@ -34,6 +36,7 @@ public class HeroAircraft extends AbstractAircraft {
     }
 
     public synchronized void resetState() {
+        // 新一局沿用对象，并让上一局还在等待的火力恢复任务失效。
         fireVersion++;
         setLocation(
                 Main.WINDOW_WIDTH / 2,
@@ -46,6 +49,7 @@ public class HeroAircraft extends AbstractAircraft {
     }
 
     public synchronized void setStraightShoot() {
+        // 英雄机的子弹向屏幕上方飞行，Y 方向取负值。
         setShootNum(1);
         setPower(50);
         setDirection(-1);
@@ -53,6 +57,7 @@ public class HeroAircraft extends AbstractAircraft {
     }
 
     public synchronized int activateScatterShoot() {
+        // 返回本次火力的版本号，供道具线程到期后核对。
         fireVersion++;
         setShootNum(4);
         setPower(50);
@@ -71,6 +76,7 @@ public class HeroAircraft extends AbstractAircraft {
     }
 
     public synchronized void recoverStraightShoot(int version) {
+        // 连续捡到道具时，只允许最近一次生效的道具恢复直射。
         if (version == fireVersion) {
             setStraightShoot();
             System.out.println("火力道具结束：英雄机恢复直射状态");

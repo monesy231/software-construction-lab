@@ -4,18 +4,21 @@ import android.app.AlertDialog;
 import android.view.View;
 import android.widget.EditText;
 
+/** 供游戏结算和手动添加成绩共用的输入校验。 */
 final class ScoreEntry {
     final EditText name;
-    final EditText score;
+    private final EditText score;
 
     ScoreEntry(AlertDialog dialog, boolean showScore) {
         name = dialog.findViewById(R.id.score_entry_name);
         score = dialog.findViewById(R.id.score_entry_score);
+        // 结算已经有游戏分数，只有手动添加才显示分数输入框。
         score.setVisibility(showScore ? View.VISIBLE : View.GONE);
     }
 
     String readName() {
         String playerName = name.getText().toString().trim();
+        // 空名字和只含空白字符的名字都需要重新输入。
         if (playerName.codePoints().allMatch(
                 character -> Character.isWhitespace(character) || Character.isSpaceChar(character))) {
             name.requestFocus();
@@ -32,7 +35,7 @@ final class ScoreEntry {
                 return points;
             }
         } catch (NumberFormatException ignored) {
-            // Empty, non-numeric and out-of-range scores receive the same field error.
+            // 空值、格式错误和超出整数范围的分数使用同一个提示。
         }
         score.requestFocus();
         score.setError(score.getContext().getString(R.string.ranking_score_invalid));

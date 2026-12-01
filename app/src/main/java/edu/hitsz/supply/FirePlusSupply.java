@@ -4,7 +4,7 @@ import edu.hitsz.aircraft.HeroAircraft;
 import edu.hitsz.thread.FirePowerRunnable;
 
 /**
- * 超级火力道具：切换为环形弹道，持续指定时长后自动恢复直射。
+ * 超级火力道具。通过独立任务临时切换为环形弹道，到期后恢复直射。
  */
 public class FirePlusSupply extends AbstractSupply {
 

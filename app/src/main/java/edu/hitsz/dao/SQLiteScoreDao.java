@@ -23,6 +23,7 @@ import java.util.Objects;
 import edu.hitsz.application.GameDifficulty;
 import edu.hitsz.score.ScoreRecord;
 
+/** 用 SQLite 新增、查询和删除本地排行榜成绩。 */
 public final class SQLiteScoreDao implements ScoreDao, AutoCloseable {
     private final RankDbHelper helper;
 
@@ -39,12 +40,14 @@ public final class SQLiteScoreDao implements ScoreDao, AutoCloseable {
         values.put(SCORE, score);
         values.put(TIME, playedAt);
         SQLiteDatabase db = helper.getWritableDatabase();
+        // 手动添加直接插入，游戏结算用唯一局号防止重复写入。
         if (roundId == null) {
             db.insertOrThrow(TABLE, null, values);
             return;
         }
         values.put(ROUND_ID, roundId);
         long rowId = db.insertWithOnConflict(TABLE, null, values, SQLiteDatabase.CONFLICT_IGNORE);
+        // 插入被忽略时，确认库中已有这一局才算保存成功。
         if (rowId == -1 && DatabaseUtils.queryNumEntries(db, TABLE, ROUND_ID + " = ?",
                 new String[] {roundId}) == 0) {
             throw new SQLiteException("Could not save leaderboard round");
@@ -54,6 +57,7 @@ public final class SQLiteScoreDao implements ScoreDao, AutoCloseable {
     @Override
     public List<ScoreRecord> findByDifficulty(GameDifficulty difficulty) {
         List<ScoreRecord> scores = new ArrayList<>();
+        // 查询只取页面所需字段，读取结束后自动关闭游标。
         try (Cursor cursor = helper.getReadableDatabase().query(TABLE,
                 new String[] {ID, NAME, SCORE, TIME}, DIFFICULTY + " = ?",
                 new String[] {difficulty.name()}, null, null, ORDER_BY)) {
@@ -67,6 +71,7 @@ public final class SQLiteScoreDao implements ScoreDao, AutoCloseable {
 
     @Override
     public boolean delete(GameDifficulty difficulty, long id) {
+        // 同时匹配难度和记录 ID，确保只删除指定榜单中的一条成绩。
         return helper.getWritableDatabase().delete(TABLE, DIFFICULTY + " = ? AND " + ID + " = ?",
                 new String[] {difficulty.name(), Long.toString(id)}) > 0;
     }

@@ -4,11 +4,16 @@ import edu.hitsz.application.Main;
 
 import java.util.concurrent.ThreadLocalRandom;
 
+/**
+ * 工厂方法模式抽象工厂基类，由各子类决定具体机型与固定初始属性。
+ * 当前 Game 为按难度递增动态血量与速度而直接实例化敌机，未调用本工厂族。
+ */
 public abstract class EnemyFactory {
 
     protected final ThreadLocalRandom random = ThreadLocalRandom.current();
 
     protected int randomLocationX(int objectWidth) {
+        // 坐标是贴图中心，两边各留半张贴图的宽度。
         return random.nextInt(objectWidth / 2, Main.WINDOW_WIDTH - objectWidth / 2);
     }
 

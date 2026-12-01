@@ -3,7 +3,7 @@ package edu.hitsz.supply;
 import edu.hitsz.aircraft.HeroAircraft;
 
 /**
- * 炸弹道具：具体通知逻辑在 Game 中通过观察者模式触发。
+ * 炸弹道具。Game 收集画面中的目标，并通过观察者模式触发爆炸。
  */
 public class BombSupply extends AbstractSupply {
 

@@ -5,7 +5,8 @@ import android.os.Handler;
 import android.os.Looper;
 
 /**
- * 统一调度游戏背景音乐（MyMediaPlayer）与战斗音效（MySoundPool）。
+ * 外观模式：统一调度长背景音乐（MyMediaPlayer）与短战斗音效（MySoundPool），
+ * 并通过主线程 Handler 串行化跨线程音频调用。
  */
 public class MusicManager {
 
@@ -20,6 +21,7 @@ public class MusicManager {
     public static final String GET_SUPPLY_PATH = "get_supply";
 
     private final boolean enabled;
+    // 游戏线程和页面都可提交音频操作，由主线程按顺序执行。
     private final Handler audioHandler = new Handler(Looper.getMainLooper());
     private MyMediaPlayer mediaPlayer;
     private MySoundPool soundPool;
@@ -28,6 +30,7 @@ public class MusicManager {
 
     public MusicManager(Context context, boolean enabled) {
         this.enabled = enabled;
+        // 静音模式跳过播放器和音效池的创建。
         if (enabled) {
             Context appContext = context.getApplicationContext();
             this.mediaPlayer = new MyMediaPlayer(appContext);
@@ -50,6 +53,7 @@ public class MusicManager {
 
     public void playOnce(String path) {
         audioHandler.post(() -> {
+            // 暂停期间忽略新触发的音效请求。
             if (!enabled || released || paused || soundPool == null) {
                 return;
             }
@@ -112,6 +116,7 @@ public class MusicManager {
     /** 由游戏 Activity 在主线程销毁时调用。 */
     public void release() {
         released = true;
+        // 清空已排队的操作，再释放两个音频组件。
         audioHandler.removeCallbacksAndMessages(null);
         if (mediaPlayer != null) {
             mediaPlayer.release();

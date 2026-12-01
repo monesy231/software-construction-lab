@@ -6,6 +6,7 @@ import edu.hitsz.bullet.BaseBullet;
 import java.util.LinkedList;
 import java.util.List;
 
+/** 具体策略：垂直单排直射（英雄机默认弹道）。 */
 public class StraightShootStrategy implements ShootStrategy {
 
     @Override

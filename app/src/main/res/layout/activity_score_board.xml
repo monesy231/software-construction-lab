@@ -19,6 +19,7 @@
         android:textSize="26sp"
         android:textStyle="bold" />
 
+    <!-- 三种难度只能选中一项，切换后读取对应的榜单。 -->
     <RadioGroup
         android:id="@+id/ranking_difficulty"
         android:layout_width="match_parent"
@@ -42,6 +43,7 @@
             android:text="@string/ranking_hard" />
     </RadioGroup>
 
+    <!-- 表头与成绩行共用列样式，末尾为删除按钮预留同样宽度。 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -75,6 +77,7 @@
             android:layout_height="0dp" />
     </LinearLayout>
 
+    <!-- 列表和状态提示占用同一块区域，读取结果决定显示哪一项。 -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -99,6 +102,7 @@
             android:textSize="15sp" />
     </FrameLayout>
 
+    <!-- 为当前选中的难度手动添加一条成绩。 -->
     <Button
         android:id="@+id/ranking_add"
         style="@style/DifficultyButton"

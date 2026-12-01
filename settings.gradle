@@ -2,8 +2,10 @@ pluginManagement {
     repositories { google(); mavenCentral(); gradlePluginPortal() }
 }
 dependencyResolutionManagement {
+    // 统一管理模块依赖所用的仓库，避免各模块使用不同来源。
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories { google(); mavenCentral() }
 }
 rootProject.name = 'AircraftWar2026'
+// Android 源码、资源和应用构建配置都在 app 模块。
 include ':app'

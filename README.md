@@ -40,11 +40,11 @@
 - 切到后台或锁屏时暂停游戏与音频，返回前台可继续本局。
 - 窗口尺寸变化时，背景随画布调整，英雄机、敌机、子弹和道具按比例换算位置，本局得分和血量保留。Boss 贴图宽于窗口时居中显示。
 
-实验三按讲义和两份课程示例优化实现。`MainActivity` 从 XML 加载难度菜单，用控件监听器响应操作，并将音频开关持久化至 `SharedPreferences`，通过 `Intent` 传递难度和音频设置。参考 `HandlerDemo(1).rar`，游戏子线程结束时由回调通过 `Message.obtain()` 发送 `Message`（`what` 标识结束事件、`arg1` 携带得分），`GameActivity` 通过静态弱引用 `GameHandler` 重写 `handleMessage()` 在主线程处理结算弹窗；若界面已暂停则暂存并在恢复前台时显示，销毁时主动关闭弹窗避免窗口泄漏。
+实验三按讲义和两份课程示例实现。`MainActivity` 从 XML 加载难度菜单，用控件监听器响应操作，将音频设置保存到 `SharedPreferences`，通过 `Intent` 传递难度和音频设置。参考 `HandlerDemo(1).rar`，对局结束时，游戏线程通过 `Handler.obtainMessage()` 创建消息并用 `sendToTarget()` 发送。消息的 `what` 标识结束事件，`arg1` 是得分，`obj` 是结束时间戳。静态内部类 `GameHandler` 通过弱引用访问 `GameActivity`，在主线程处理结算。页面恢复前台后显示待处理的结算，销毁时关闭已有弹窗。
 
 按实验三讲义，`public class MyMediaPlayer` 封装普通和 Boss 循环配乐（`playBgm` / `playBossBgm` / `stopBossBgm`），Boss 出场时暂停普通配乐，退场后从暂停处继续。`public class MySoundPool` 参考 `Actvity_SoundPool.zip`，使用 `AudioAttributes` 与 `SoundPool.Builder`（10 路并发）预加载 `res/raw` 音效并通过 `soundPoolMap` 映射样本 ID，加载完成后按优先级播放子弹命中、道具拾取、炸弹爆炸和游戏结束音（对未就绪关键音效提供加载完成补播）。`MusicManager` 显式维护开关、暂停与释放状态，在主线程 `Handler` 上顺序分派请求并在退出时释放资源。
 
-针对 `SurfaceView` 与跨平台稳定性，`ImageManager` 缓存原始背景图与当前难度，避免同分辨率反复解码或二次缩放；`AbstractFlyingObject` 对坐标与存活标志使用 `volatile` 保证跨线程可见性；`Game` 开启抗锯齿画笔、在 `draw()` 中对 `SurfaceHolder` 加锁并结合 `WindowInsets` 避让状态栏与刘海区域，同时阻止游戏结束后因窗口变化或生命周期恢复误重启 `GameThread` 或恢复配乐（仅在画布就绪时重绘结束画面）。
+`ImageManager` 缓存原始背景图及已加载的难度，同尺寸时复用缩放结果。`AbstractFlyingObject` 对坐标与存活标志使用 `volatile` 保证跨线程可见性。`Game.draw()` 在 `synchronized (holder)` 中用 `lockCanvas()` 取得画布，用抗锯齿画笔绘制，并在 `finally` 中调用 `unlockCanvasAndPost()` 发布画面。得分和生命值通过 `WindowInsets` 避让系统栏与屏幕缺口。对局结束后，画布就绪时只重绘最后一帧。
 
 ## 实验四本地排行榜
 
@@ -70,12 +70,12 @@
 | 编译 / 目标 SDK | API 37 / API 37 |
 | SDK Build Tools | `36.0.0` |
 | Java 源码级别 | Java 17 |
-| Android Gradle Plugin / Gradle | `9.1.1` / `9.3.1` |
+| Android Gradle Plugin / Gradle | `9.5.1` / `9.6.0` |
 | 已验证的构建 JDK | Android Studio 内置 JBR 25 |
 
 ### 在 Android Studio 中运行
 
-1. 将仓库克隆到英文路径，例如：
+1. 将仓库克隆到本机。
 
    ```powershell
    git clone https://gitee.com/zhu-jinpeng/software-construction-lab.git C:\Projects\AircraftWar2026
@@ -91,10 +91,10 @@
 在工程根目录执行：
 
 ```powershell
-.\gradlew.bat testDebugUnitTest assembleDebug lintDebug
+.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:lintRelease --warning-mode fail
 ```
 
-工程已配置 `android.overridePathCheck=true`、`org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=COMPAT` 与 `JavaCompile` UTF-8 编码选项，可在 Android Studio Panda 及中文父目录下直接运行 JUnit 4 单元测试、构建与 Lint。调试安装包生成于 `app/build/outputs/apk/debug/app-debug.apk`，测试与 Lint 报告分别位于 `app/build/reports/tests/testDebugUnitTest/index.html` 与 `app/build/reports/lint-results-debug.html`。
+在 Windows 的中文目录下从命令行构建时，将 `JAVA_HOME` 指向 Android Studio 内置的 JBR 25。工程以 UTF-8 编译 Java 源码。本地生成的调试安装包位于 `app/build/outputs/apk/debug/app-debug.apk`，单元测试报告位于 `app/build/reports/tests/testDebugUnitTest/index.html`，Debug 与 Release Lint 报告位于 `app/build/reports/lint-results-debug.html` 和 `app/build/reports/lint-results-release.html`。
 
 ## 代码与文档在哪里
 
@@ -117,21 +117,24 @@ AircraftWar2026/
 │   │   │   └── music/                # MusicManager、MyMediaPlayer 与 MySoundPool
 │   │   └── res/                      # Android 图片、布局、音频与样式资源
 │   └── test/java/edu/hitsz/          # JUnit 4 单元测试（HeroAircraftTest、GameCoreLogicTest）
-├── docs/                             # 任务书、AI 日志与技术方案
+├── docs/                             # 学习指南、任务书、AI 日志与技术方案
 └── gradle/                           # Gradle Wrapper
 ```
 
 | 文档 | 用途 |
 | --- | --- |
+| [实验一至实验四完整学习与改代码指南](docs/实验一至实验四_完整学习与改代码指南.md) | 对照源码学习四次实验，复现验收并练习修改功能 |
 | [实验一任务书](docs/实验一任务书.md) | 查看项目目标、迁移分析、两项网络功能设计及预期成果 |
 | [实验二 AI 使用日志](docs/实验二AI使用日志.md) | 查看迁移过程中使用 AI 的情况、实际修改和验证记录 |
 | [技术方案](docs/技术方案.md) | 查看四步迁移路线、实验三和实验四与课程示例的对照，以及后续阶段实现计划 |
 
 ## 验证与提交记录
 
+2026-12-01 的实验一至四版本构建出调试 APK，**12 项 JUnit 4 单元测试全部通过**（`HeroAircraftTest` 7 项、`GameCoreLogicTest` 5 项，0 失败、0 跳过），Debug 和 Release 的 **Android Lint 均为 0 错误、0 警告**。2026-11-30 在 API 37 模拟器上另行验收了菜单、游戏操作、成绩录入及排行榜持久化。
+
 实验二已有构建和运行记录：构建与 Lint 检查通过；在 API 37 模拟器上验证了启动、触控边界、射击计分、道具掉落、游戏结束、锁屏与前后台切换，以及动态分辨率调整和横竖屏旋转。具体操作和结果见 [AI 使用日志](docs/实验二AI使用日志.md)。
 
-2026-11-24 的实验一至三版本通过 `.\gradlew.bat clean testDebugUnitTest assembleDebug lintDebug --offline --no-daemon`：**12 项 JUnit 4 单元测试全部通过**（`HeroAircraftTest` 7 项、`GameCoreLogicTest` 5 项，0 失败、0 跳过），生成 `10,692,823` 字节调试 APK，Lint 为 **0 错误、26 条预期警告**（均来自原图资源目录与模板构造函数提示，`Activity` 与音频/游戏核心类 0 警告）。在 `emulator-5554` 模拟器完成全流程实测：三档难度按钮与音频开关 `SharedPreferences` 持久化、开启音频进入 `HardGame` 时 `MediaPlayer`（`looping=true`）与 `SoundPool`（`USAGE_GAME`）运行正常、边缘触屏夹紧、锁屏休眠与 Home/最近任务切换成对启停 `GameThread`、分辨率缩放（`1080×2400 -> 720×1600 -> 1080×2400`）与横竖屏旋转（`2400×1080 -> 1080×2400`）按比例换算坐标并保留得分血量、结算弹窗显示期间尺寸变化不误重启线程与音频、“再玩一局”与“返回菜单”正常流转、静音模式无活跃 `MediaPlayer`，全过程 Logcat **0 `FATAL EXCEPTION`、0 `ANR`、0 `WindowLeaked`**。
+2026-11-24 的实验一至三版本通过 `.\gradlew.bat clean testDebugUnitTest assembleDebug lintDebug --offline --no-daemon`。该次构建通过 **12 项 JUnit 4 单元测试**（`HeroAircraftTest` 7 项、`GameCoreLogicTest` 5 项，0 失败、0 跳过），生成 `10,692,823` 字节的调试 APK，Lint 报告记录了 0 错误、26 条警告，涉及原图资源、视图构造函数和备份规则。在 `emulator-5554` 模拟器完成全流程实测，覆盖三档难度按钮与音频开关 `SharedPreferences` 持久化、`HardGame` 中的 `MediaPlayer`（`looping=true`）与 `SoundPool`（`USAGE_GAME`）、边缘触屏夹紧、锁屏休眠与 Home/最近任务切换成对启停 `GameThread`、分辨率缩放（`1080×2400 -> 720×1600 -> 1080×2400`）与横竖屏旋转（`2400×1080 -> 1080×2400`）后位置按比例换算并保留得分和血量、结算弹窗显示期间尺寸变化只重绘、再玩一局、返回菜单和静音模式。该次运行的 Logcat 中没有 `FATAL EXCEPTION`、`ANR` 或 `WindowLeaked` 条目。
 
 Git 历史保留四个迁移阶段：**空 Android 工程 → 图片资源与游戏模型 → SurfaceView 渲染 → 触屏与完整游戏循环**；实验三新增难度选择菜单、`GameActivity` 结算流程以及 `MediaPlayer`/`SoundPool` 音频系统提交。实验四新增 SQLite 本地排行榜。
 

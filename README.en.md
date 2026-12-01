@@ -24,11 +24,11 @@ A course project that migrates an existing Java Windows aircraft shooting game t
 - Gameplay and audio pause when the screen locks or the app moves to the background, then resume on return.
 - Window resizing adjusts the background and scales the positions of aircraft, bullets, and supplies while preserving score and health. A Boss sprite wider than the window stays centered.
 
-`MainActivity` loads the difficulty menu from XML, registers listeners, persists the audio toggle in `SharedPreferences`, and passes the difficulty and audio setting in an `Intent`. Following `HandlerDemo(1).rar`, the game thread reports a game-over `Message` via `Message.obtain()` with the event type in `what` and the score in `arg1`. `GameActivity` uses a static `WeakReference` subclass `GameHandler` overriding `handleMessage()` to display the result dialog on the main thread, defers pending results until resumed, and dismisses any active dialog in `onDestroy()` to avoid window leaks.
+`MainActivity` loads the difficulty menu from XML, registers listeners, persists the audio toggle in `SharedPreferences`, and passes the difficulty and audio setting in an `Intent`. Following `HandlerDemo(1).rar`, the game thread reports the result through `Handler.obtainMessage()` and `sendToTarget()`. The message carries the event type in `what`, the score in `arg1`, and the end timestamp in `obj`. The static `GameHandler` subclass holds a weak reference to `GameActivity` and handles results on the main thread. The activity displays pending results when it returns to the foreground and dismisses the dialog on destruction.
 
 Following the Lab 3 slides, `MyMediaPlayer` (`public class`) wraps regular and Boss looping tracks and pauses the regular track while Boss music plays, resuming from the paused position afterward. `MySoundPool` (`public class`) follows `Actvity_SoundPool.zip` with `AudioAttributes` (`USAGE_GAME`), 10 max concurrent streams, and a `soundPoolMap` sample registry to play hit, pickup, explosion, and game-over effects once loaded (with load-completion playback compensation for critical effects). `MusicManager` tracks explicit enabled/paused/released flags and dispatches requests in order on the main-thread `Handler`.
 
-To align with `SurfaceViewDemo` and Lab 2 guidelines, `ImageManager` caches the raw background bitmap and loaded difficulty to avoid redundant decoding/scaling, `AbstractFlyingObject` marks coordinates and validity `volatile`, and `Game` uses an anti-aliased `Paint`, `synchronized (mSurfaceHolder)` around canvas drawing, `WindowInsets` safe margins for the HUD, and game-over guards so resizing or resuming while ended repaints the final frame without restarting `GameThread` or music.
+`ImageManager` caches the original background bitmap and the loaded difficulty, reusing the scaled bitmap at the same size. `AbstractFlyingObject` marks coordinates and validity `volatile` for visibility across threads. `Game.draw()` acquires the canvas with `lockCanvas()` inside `synchronized (holder)`, draws with an anti-aliased `Paint`, and posts the result with `unlockCanvasAndPost()` in a `finally` block. `WindowInsets` keeps the score and health display clear of system bars and display cutouts. After a round ends, the game repaints the final frame when the surface is ready.
 
 ## Lab 4 local leaderboard
 
@@ -43,27 +43,29 @@ To align with `SurfaceViewDemo` and Lab 2 guidelines, `ImageManager` caches the 
 
 ## Build and run
 
-The project is `AircraftWar2026`, with application ID `edu.hitsz`. Its configuration uses Android 11 (API 30) as the minimum, compile/target SDK 37, Build Tools 36.0.0, Java source level 17, AGP 9.1.1, and Gradle 9.3.1. The recorded build uses Android Studio's bundled JBR 25.
+The project is `AircraftWar2026`, with application ID `edu.hitsz`. Its configuration uses Android 11 (API 30) as the minimum, compile/target SDK 37, Build Tools 36.0.0, Java source level 17, AGP 9.5.1, and Gradle 9.6.0. The recorded build uses Android Studio's bundled JBR 25.
 
-1. Clone the repository into an English-only path, such as `C:\Projects\AircraftWar2026`.
+1. Clone the repository to a local directory, such as `C:\Projects\AircraftWar2026`.
 2. Open the directory containing `settings.gradle` in Android Studio, install the configured SDK/Build Tools, select bundled JBR 25, and sync Gradle.
 3. Run `app` on an API 30+ emulator or Android device with USB debugging enabled.
 4. Set the audio switch and choose a difficulty. Drag on the screen to move the hero aircraft. Shooting is automatic.
 
-From the project root, run the unit tests, build the debug APK, and run Android Lint:
+From the project root, build the debug APK, run the unit tests, and check both variants with Android Lint.
 
 ```powershell
-.\gradlew.bat testDebugUnitTest assembleDebug lintDebug
+.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:lintRelease --warning-mode fail
 ```
 
-`gradle.properties` sets `android.overridePathCheck=true` and `-Dfile.encoding=COMPAT` alongside explicit UTF-8 `JavaCompile` options in `app/build.gradle`, so Android Studio Panda can sync, build, and run JUnit 4 unit tests directly even under a Chinese parent directory. The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`, test results at `app/build/reports/tests/testDebugUnitTest/index.html`, and the Lint report at `app/build/reports/lint-results-debug.html`.
+For command-line builds in a Windows directory with Chinese characters, set `JAVA_HOME` to Android Studio's bundled JBR 25. The project compiles Java source as UTF-8. The local build creates the debug APK at `app/build/outputs/apk/debug/app-debug.apk` and the unit test report at `app/build/reports/tests/testDebugUnitTest/index.html`. The Debug and Release Lint reports are at `app/build/reports/lint-results-debug.html` and `app/build/reports/lint-results-release.html`.
 
 ## Documentation and validation
 
-See [README.md](README.md) for the Chinese project guide, [project task book](docs/实验一任务书.md), [AI usage log](docs/实验二AI使用日志.md), and [technical plan](docs/技术方案.md).
+The [Labs 1–4 study and code guide](docs/实验一至实验四_完整学习与改代码指南.md) walks through the source, provides acceptance checks, and covers common changes. Other project documents include the [Chinese README](README.md), [project task book](docs/实验一任务书.md), [AI usage log](docs/实验二AI使用日志.md), and [technical plan](docs/技术方案.md).
+
+The Labs 1–4 build on 2026-12-01 produced a debug APK and passed **all 12 JUnit 4 tests** (`HeroAircraftTest` 7, `GameCoreLogicTest` 5). **Debug and Release Android Lint both reported 0 errors and 0 warnings.** An API 37 emulator check on 2026-11-30 separately verified the menu, gameplay, score entry, and leaderboard persistence.
 
 Recorded Lab 2 checks cover build/Lint, API 37 emulator launch, touch boundaries, shooting and scoring, supplies, game over, pause/resume, resolution changes, and rotation. Git history preserves the four migration stages: empty Android project, resources and models, SurfaceView rendering, and touch control with the full game loop, followed by the Lab 3 commits.
 
-The latest Lab 1–3 optimization build passed `clean testDebugUnitTest assembleDebug lintDebug --offline --no-daemon` with **12/12 JUnit 4 unit tests passing** (`HeroAircraftTest`: 7, `GameCoreLogicTest`: 5; 0 failed, 0 skipped), produced a `10,692,823`-byte debug APK, and passed Lint with **0 errors and 26 expected warnings**. End-to-end checks on `emulator-5554` verified menu difficulty buttons, `SharedPreferences` persistence for `audio_switch`, active `MediaPlayer` and `SoundPool` (`USAGE_GAME`) playback in `HardGame`, touch boundary clamping, sleep/wake and Home/Recents `GameThread` pause/resume, proportional position scaling across resize (`1080×2400 -> 720×1600 -> 1080×2400`) and rotation (`2400×1080 -> 1080×2400`), no spurious thread/audio restart when resizing while the result dialog is open, replay (`recreate()`), return to menu (`finish()`), silent mute mode, and **0 `FATAL EXCEPTION`, `ANR`, or `WindowLeaked`** entries in Logcat.
+The Lab 1–3 build on 2026-11-24 passed `clean testDebugUnitTest assembleDebug lintDebug --offline --no-daemon` with **12/12 JUnit 4 unit tests passing** (`HeroAircraftTest` 7, `GameCoreLogicTest` 5, with 0 failures and 0 skips), produced a `10,692,823`-byte debug APK, and passed Lint with **0 errors and 26 warnings**. End-to-end checks on `emulator-5554` verified menu difficulty buttons, `SharedPreferences` persistence for `audio_switch`, active `MediaPlayer` and `SoundPool` (`USAGE_GAME`) playback in `HardGame`, touch boundary clamping, sleep/wake and Home/Recents `GameThread` pause/resume, proportional position scaling across resize (`1080×2400 -> 720×1600 -> 1080×2400`) and rotation (`2400×1080 -> 1080×2400`), no spurious thread/audio restart when resizing while the result dialog is open, replay (`recreate()`), return to menu (`finish()`), silent mute mode, and **0 `FATAL EXCEPTION`, `ANR`, or `WindowLeaked`** entries in Logcat.
 
 Repositories: Gitee [Software Construction Lab](https://gitee.com/zhu-jinpeng/software-construction-lab) | GitHub [software-construction-lab](https://github.com/monesy231/software-construction-lab).

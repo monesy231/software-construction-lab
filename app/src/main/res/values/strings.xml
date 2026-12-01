@@ -7,10 +7,12 @@
     <string name="difficulty_normal">普通模式</string>
     <string name="difficulty_hard">困难模式</string>
     <string name="audio_switch">音乐与音效</string>
+    <!-- 结算文案按参数填入难度和本局得分。 -->
     <string name="result_title">本局结束</string>
     <string name="result_message">%1$s模式\n得分 %2$d</string>
     <string name="return_to_menu">返回菜单</string>
     <string name="play_again">再玩一局</string>
+    <!-- 游戏结算入口和本地排行榜的文案。 -->
     <string name="save_result">保存并查看</string>
     <string name="ranking_title">本地排行榜</string>
     <string name="ranking_easy">简单</string>

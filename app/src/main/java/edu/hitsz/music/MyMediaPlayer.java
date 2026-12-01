@@ -23,6 +23,7 @@ public class MyMediaPlayer {
         if (released) {
             return;
         }
+        // 第一次请求时才创建普通配乐，后续复用播放器。
         if (bgmPlayer == null) {
             bgmPlayer = createLoopingPlayer(R.raw.bgm);
         }
@@ -48,6 +49,7 @@ public class MyMediaPlayer {
     }
 
     public void stopBossBgm() {
+        // Boss 退场后释放专用配乐，并交给状态同步恢复普通配乐。
         if (bossBgmPlayer != null) {
             bossBgmPlayer.release();
             bossBgmPlayer = null;
@@ -56,6 +58,7 @@ public class MyMediaPlayer {
     }
 
     public void stopAll() {
+        // 本局结束时释放两首配乐，页面暂停时则只暂停播放。
         if (bgmPlayer != null) {
             bgmPlayer.release();
             bgmPlayer = null;
@@ -93,7 +96,7 @@ public class MyMediaPlayer {
         if (released) {
             return;
         }
-        // Boss 出场时暂停普通背景音乐，Boss 退场后从暂停处继续播放
+        // 页面暂停时两首都不播。Boss 在场时优先播放专用配乐，退场后普通配乐从原处续播。
         boolean playBoss = !paused && bossBgmPlayer != null;
         boolean playNormal = !paused && bossBgmPlayer == null && bgmPlayer != null;
         setPlaying(bgmPlayer, playNormal);
@@ -104,6 +107,7 @@ public class MyMediaPlayer {
         if (player == null) {
             return;
         }
+        // 只有当前状态与目标状态不一致时才切换。
         if (play && !player.isPlaying()) {
             player.start();
         } else if (!play && player.isPlaying()) {

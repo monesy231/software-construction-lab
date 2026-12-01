@@ -3,7 +3,7 @@ package edu.hitsz.supply;
 import edu.hitsz.aircraft.HeroAircraft;
 
 /**
- * 冰冻道具：具体通知逻辑在 Game 中通过观察者模式触发。
+ * 冰冻道具。Game 收集画面中的目标，并通过观察者模式触发冰冻。
  */
 public class FreezeSupply extends AbstractSupply {
 

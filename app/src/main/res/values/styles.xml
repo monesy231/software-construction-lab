@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 页面使用自定义标题，统一采用深色背景和浅色系统栏图标。 -->
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">#87CBFF</item>
@@ -10,6 +11,7 @@
         <item name="android:navigationBarColor">#06111F</item>
     </style>
 
+    <!-- 难度按钮和排行榜入口共用尺寸、文字和按压样式。 -->
     <style name="DifficultyButton" parent="android:style/Widget.Material.Button">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>

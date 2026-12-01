@@ -1,5 +1,6 @@
 package edu.hitsz.application;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 
 import java.util.function.IntConsumer;
@@ -10,7 +11,9 @@ import edu.hitsz.music.MusicManager;
  * 模板模式具体类：困难模式。
  * 随时间提升敌机产生频率、敌机速度、敌机血量、英雄机射击频率和敌机射击频率；
  * 每次召唤 Boss 后提高下一次 Boss 血量。
+ * 由 GameActivity 创建并传入音频管理器和结算回调，无需 XML 构造方法。
  */
+@SuppressLint("ViewConstructor")
 public class HardGame extends Game {
 
     public HardGame(Context context, MusicManager musicManager, IntConsumer onGameOver) {
@@ -40,6 +43,7 @@ public class HardGame extends Game {
             return;
         }
 
+        // 困难模式还会缩短玩家和敌机的射击间隔，各有下限。
         if (enemySpawnCycle > 8) {
             enemySpawnCycle -= 2;
         }
@@ -73,6 +77,7 @@ public class HardGame extends Game {
 
     @Override
     protected void afterBossCreated() {
+        // 当前 Boss 已取用原血量，这里只提高下一架 Boss 的血量。
         bossEnemyHp += 100;
         System.out.println("困难模式：下一次 Boss 血量提升为 " + bossEnemyHp + "。");
     }

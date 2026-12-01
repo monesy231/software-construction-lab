@@ -1,13 +1,16 @@
 plugins { id 'com.android.application' }
 
 android {
-    namespace 'edu.hitsz'
+    // namespace 决定生成的 R 类所在的包，compileSdk 决定编译时可用的 API。
+    namespace = 'edu.hitsz'
     compileSdk { version = release(37) { minorApiLevel = 0 } }
     buildToolsVersion '36.0.0'
     defaultConfig {
         applicationId 'edu.hitsz'
+        // minSdk 是可安装的最低版本，targetSdk 决定启用哪些系统行为。
         minSdk 30
         targetSdk 37
+        // 实验四加入本地排行榜，沿用原应用 ID 以支持覆盖安装。
         versionCode 3
         versionName '1.2-lab4'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
@@ -17,12 +20,13 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     testOptions {
+        // 本机单元测试专注游戏逻辑，Android 桩方法返回默认值。
         unitTests.returnDefaultValues = true
     }
     buildTypes {
         release { minifyEnabled false }
     }
-    lint { abortOnError true }
+    lint { abortOnError = true }
 }
 
 dependencies {
@@ -30,5 +34,6 @@ dependencies {
 }
 
 tasks.withType(JavaCompile).configureEach {
+    // 不受 Windows 默认编码影响，统一读取源码里的中文注释和字符串。
     options.encoding = 'UTF-8'
 }

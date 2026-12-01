@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 菜单可以滚动，小窗口也能访问底部的选项。 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/difficulty_menu"
     android:layout_width="match_parent"
@@ -48,6 +49,7 @@
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
+            <!-- 三个按钮共用样式，由 MainActivity 传递所选难度。 -->
             <Button
                 android:id="@+id/start_easy"
                 style="@style/DifficultyButton"
@@ -65,12 +67,14 @@
                 android:layout_marginTop="8dp"
                 android:text="@string/difficulty_hard" />
 
+            <!-- 从主菜单打开本地排行榜，无需先开始游戏。 -->
             <Button
                 android:id="@+id/open_rankings"
                 style="@style/DifficultyButton"
                 android:layout_marginTop="8dp"
                 android:text="@string/ranking_title" />
 
+            <!-- 开关同时控制背景音乐和音效，选项会保存在本地。 -->
             <Switch
                 android:id="@+id/audio_switch"
                 android:layout_width="match_parent"

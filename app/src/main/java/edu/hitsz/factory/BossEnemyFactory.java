@@ -4,6 +4,7 @@ import edu.hitsz.aircraft.BossEnemy;
 import edu.hitsz.application.ImageManager;
 import edu.hitsz.application.Main;
 
+/** 具体敌机工厂：创建 Boss 敌机。 */
 public class BossEnemyFactory extends EnemyFactory {
 
     private static final int BOSS_ENEMY_HP = 280;

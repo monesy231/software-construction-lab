@@ -9,10 +9,9 @@ public class EliteEnemy extends AbstractEnemy {
 
     public EliteEnemy(int locationX, int locationY, int speedX, int speedY, int hp) {
         super(locationX, locationY, speedX, speedY, hp);
-        setShootNum(2);
-        setPower(10);
-        setDirection(1);
-        setShootStrategy(new DoubleStraightShootStrategy());
+        shootNum = 2;
+        power = 10;
+        shootStrategy = new DoubleStraightShootStrategy();
     }
 
     @Override

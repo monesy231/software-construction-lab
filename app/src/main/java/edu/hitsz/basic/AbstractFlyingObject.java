@@ -12,7 +12,7 @@ import edu.hitsz.application.Main;
  */
 public abstract class AbstractFlyingObject {
 
-    //locationX,locationY为图片中心位置坐标
+    // 用贴图中心表示位置，触摸线程更新，游戏线程读取。
     protected volatile int locationX;
     protected volatile int locationY;
 
@@ -36,7 +36,7 @@ public abstract class AbstractFlyingObject {
     //y 轴长度，根据图片尺寸获得, -1 表示未设置
     protected int height = -1;
 
-    //有效（生存）标记，标记为 false的对象会在下次刷新时清除
+    // 跨游戏线程、碰撞与恢复线程读写，volatile 保证状态变更及时可见；标记为 false 后由帧末统一清除。
     protected volatile boolean isValid = true;
 
     public AbstractFlyingObject() {
@@ -50,7 +50,7 @@ public abstract class AbstractFlyingObject {
     }
 
     /**
-     * 可飞行对象根据速度移动
+     * 可飞行对象根据速度移动（synchronized 与速度修改及定时恢复线程互斥）
      * 若飞行对象触碰到横向边界，横向速度反向
      */
     public synchronized void forward() {
@@ -161,6 +161,7 @@ public abstract class AbstractFlyingObject {
         final int version;
         synchronized (this) {
             if (!speedAffected) {
+                // 首次受影响时保存原始速度，连续生效时沿用该速度。
                 baseSpeedX = this.speedX;
                 baseSpeedY = this.speedY;
                 speedAffected = true;
@@ -182,6 +183,7 @@ public abstract class AbstractFlyingObject {
     }
 
     private synchronized void recoverSpeed(int version) {
+        // 新效果会使旧恢复任务失效，已消失的飞行物也无需恢复。
         if (version == effectVersion && speedAffected && !notValid()) {
             this.speedX = baseSpeedX;
             this.speedY = baseSpeedY;
@@ -195,23 +197,22 @@ public abstract class AbstractFlyingObject {
     }
 
     public Bitmap getImage() {
-        if (image == null){
+        if (image == null) {
             image = ImageManager.get(this);
         }
         return image;
     }
 
     public int getWidth() {
-        if (width == -1){
-            // 若未设置，则查询图片宽度并设置
+        if (width == -1) {
+            // 首次读取后缓存尺寸，后续碰撞检测直接使用。
             width = ImageManager.get(this).getWidth();
         }
         return width;
     }
 
     public int getHeight() {
-        if (height == -1){
-            // 若未设置，则查询图片高度并设置
+        if (height == -1) {
             height = ImageManager.get(this).getHeight();
         }
         return height;

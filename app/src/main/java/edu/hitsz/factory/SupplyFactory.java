@@ -8,6 +8,10 @@ import edu.hitsz.supply.FreezeSupply;
 
 import java.util.concurrent.ThreadLocalRandom;
 
+/**
+ * 简单工厂模式：按道具枚举创建具体道具并统一设置初始下落速度。
+ * 当前 Game.createSupplies() 内部直接实例化道具，未调用本类。
+ */
 public class SupplyFactory {
 
     private static final int SUPPLY_SPEED_Y = 6;
@@ -33,6 +37,7 @@ public class SupplyFactory {
         if (supplyTypes == null || supplyTypes.length == 0) {
             return null;
         }
+        // 调用方提供可掉落的类型，工厂从中等概率挑选一种。
         int index = ThreadLocalRandom.current().nextInt(supplyTypes.length);
         SupplyType supplyType = supplyTypes[index];
         return createSupply(supplyType, locationX, locationY);

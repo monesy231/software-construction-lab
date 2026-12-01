@@ -1,3 +1,4 @@
 plugins {
-    id 'com.android.application' version '9.1.1' apply false
+    // 在根工程统一声明 Android 插件版本，具体由 app 模块应用。
+    id 'com.android.application' version '9.5.1' apply false
 }
