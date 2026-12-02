@@ -81,6 +81,15 @@ public final class CloudRankClient {
                 call.cancel();
             }
         }
+
+        void dispatch(Executor executor, Runnable callback) {
+            executor.execute(() -> {
+                // 切换线程期间任务仍可取消，执行回调前再检查一次。
+                if (!cancelled) {
+                    callback.run();
+                }
+            });
+        }
     }
 
     /** GET /api/ranks?difficulty=XXX&limit=50 拉取对应难度的云端全服排行榜。 */
@@ -102,7 +111,7 @@ public final class CloudRankClient {
             }
 
             @Override
-            public void onResponse(Call c, Response rawResponse) throws IOException {
+            public void onResponse(Call c, Response rawResponse) {
                 try (Response response = rawResponse) {
                     String bodyStr = readBodyString(response);
                     if (!response.isSuccessful()) {
@@ -120,6 +129,9 @@ public final class CloudRankClient {
                         }
                     }
                     callbackExecutor.execute(() -> callback.onSuccess(records));
+                } catch (IOException e) {
+                    // 收到响应头后读响应体仍可能失败，OkHttp 此时不会再调用 onFailure。
+                    onFailure(c, e);
                 } catch (JsonSyntaxException e) {
                     dispatchFailure(callbackExecutor, callback, "榜单数据解析失败");
                 }
@@ -146,7 +158,7 @@ public final class CloudRankClient {
             }
 
             @Override
-            public void onResponse(Call c, Response rawResponse) throws IOException {
+            public void onResponse(Call c, Response rawResponse) {
                 try (Response response = rawResponse) {
                     String bodyStr = readBodyString(response);
                     if (!response.isSuccessful()) {
@@ -174,6 +186,8 @@ public final class CloudRankClient {
                     }
                     UploadResult result = new UploadResult(inserted, serverId);
                     callbackExecutor.execute(() -> callback.onSuccess(result));
+                } catch (IOException e) {
+                    onFailure(c, e);
                 }
             }
         });
@@ -193,7 +207,7 @@ public final class CloudRankClient {
                                      ResultCallback<SyncResult> callback) {
         SyncTask task = new SyncTask();
         if (items == null || items.isEmpty()) {
-            callbackExecutor.execute(() -> callback.onSuccess(new SyncResult(0, 0)));
+            task.dispatch(callbackExecutor, () -> callback.onSuccess(new SyncResult(0, 0)));
             return task;
         }
         int safeChunkSize = Math.max(1, Math.min(chunkSize, SYNC_CHUNK_SIZE));
@@ -224,21 +238,20 @@ public final class CloudRankClient {
             @Override
             public void onFailure(Call c, IOException e) {
                 if (!task.isCancelled()) {
-                    dispatchFailure(callbackExecutor, callback, formatNetworkError(e));
+                    task.dispatch(callbackExecutor, () -> callback.onFailure(formatNetworkError(e)));
                 }
             }
 
             @Override
-            public void onResponse(Call c, Response rawResponse) throws IOException {
-                if (task.isCancelled()) {
-                    rawResponse.close();
-                    return;
-                }
+            public void onResponse(Call c, Response rawResponse) {
                 try (Response response = rawResponse) {
+                    if (task.isCancelled()) {
+                        return;
+                    }
                     String bodyStr = readBodyString(response);
                     if (!response.isSuccessful()) {
-                        dispatchFailure(callbackExecutor, callback,
-                                "HTTP " + response.code() + ": " + extractMessage(bodyStr));
+                        String error = "HTTP " + response.code() + ": " + extractMessage(bodyStr);
+                        task.dispatch(callbackExecutor, () -> callback.onFailure(error));
                         return;
                     }
                     JsonObject json = GSON.fromJson(bodyStr, JsonObject.class);
@@ -251,10 +264,12 @@ public final class CloudRankClient {
                                 nextSynced, nextSkipped, callbackExecutor, callback);
                     } else {
                         SyncResult total = new SyncResult(nextSynced, nextSkipped);
-                        callbackExecutor.execute(() -> callback.onSuccess(total));
+                        task.dispatch(callbackExecutor, () -> callback.onSuccess(total));
                     }
+                } catch (IOException e) {
+                    onFailure(c, e);
                 } catch (JsonSyntaxException e) {
-                    dispatchFailure(callbackExecutor, callback, "同步响应解析失败");
+                    task.dispatch(callbackExecutor, () -> callback.onFailure("同步响应解析失败"));
                 }
             }
         });
@@ -276,7 +291,7 @@ public final class CloudRankClient {
             }
 
             @Override
-            public void onResponse(Call c, Response rawResponse) throws IOException {
+            public void onResponse(Call c, Response rawResponse) {
                 try (Response response = rawResponse) {
                     String bodyStr = readBodyString(response);
                     if (!response.isSuccessful()) {
@@ -285,6 +300,8 @@ public final class CloudRankClient {
                         return;
                     }
                     callbackExecutor.execute(() -> callback.onSuccess("服务端连接正常"));
+                } catch (IOException e) {
+                    onFailure(c, e);
                 }
             }
         });

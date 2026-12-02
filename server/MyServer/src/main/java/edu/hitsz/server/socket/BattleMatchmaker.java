@@ -182,7 +182,7 @@ public final class BattleMatchmaker {
                 + session.getPlayerName() + " finalScore=" + session.getScore());
 
         if (room.isBothDead()) {
-            settleRoom(room, "BOTH_DEAD");
+            settleRoom(room);
             return;
         }
         if (opponent != null && opponent.isSocketOpen()) {
@@ -220,6 +220,10 @@ public final class BattleMatchmaker {
 
         PlayerSession opponent = room.getOpponent(session);
         boolean wasAlive = session.isAlive();
+        // 仅记录存活时离开的玩家，保留已经上报的阵亡结果。
+        if (wasAlive) {
+            room.recordLiveDisconnect();
+        }
         session.setAlive(false);
         session.setHp(0);
         System.out.println("[SOCKET] 房间 " + room.getRoomId() + " 玩家断开连接: "
@@ -238,14 +242,14 @@ public final class BattleMatchmaker {
 
         // 若对手也已阵亡，双方均已结束，立即结算；否则通知对手本方离线，对手可继续飞完当前对局。
         if (room.isBothDead()) {
-            settleRoom(room, "OPPONENT_DISCONNECTED");
+            settleRoom(room);
         } else if (wasAlive) {
             opponent.sendPacket(BattlePacket.opponentDead(
                     session.getPlayerName(), session.getScore(), true, "对手已断开连接"));
         }
     }
 
-    private void settleRoom(BattleRoom room, String reason) {
+    private void settleRoom(BattleRoom room) {
         if (!room.markFinishedIfPlaying()) {
             return;
         }
@@ -253,6 +257,7 @@ public final class BattleMatchmaker {
         PlayerSession p2 = room.getPlayer2();
         String p1Result = BattleRoom.decideResult(p1.getScore(), p2.getScore());
         String p2Result = BattleRoom.decideResult(p2.getScore(), p1.getScore());
+        String reason = room.getSettlementReason();
 
         System.out.println("[SOCKET] 房间 " + room.getRoomId() + " 结算裁决: "
                 + p1.getPlayerName() + "(" + p1.getScore() + ", " + p1Result + ") vs "

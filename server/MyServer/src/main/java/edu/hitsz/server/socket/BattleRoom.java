@@ -16,6 +16,7 @@ public final class BattleRoom {
     private final PlayerSession player1;
     private PlayerSession player2;
     private State state = State.WAITING;
+    private boolean playerDisconnectedWhileAlive;
 
     public BattleRoom(String roomId, String difficulty, PlayerSession host, boolean customRoom) {
         this.roomId = roomId;
@@ -69,6 +70,14 @@ public final class BattleRoom {
 
     public boolean isBothDead() {
         return player1 != null && player2 != null && !player1.isAlive() && !player2.isAlive();
+    }
+
+    void recordLiveDisconnect() {
+        playerDisconnectedWhileAlive = true;
+    }
+
+    String getSettlementReason() {
+        return playerDisconnectedWhileAlive ? "OPPONENT_DISCONNECTED" : "BOTH_DEAD";
     }
 
     public boolean markFinishedIfPlaying() {

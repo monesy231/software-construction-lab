@@ -37,6 +37,7 @@ public class ScoreBoardActivity extends Activity {
     private GameDifficulty difficulty;
     private boolean showCloud;
     private boolean cloudPermissionAutoPrompted;
+    private boolean skipNextResumeReload;
     private ServerConfig serverConfig;
     private RankAdapter adapter;
     private TextView emptyState;
@@ -147,6 +148,10 @@ public class ScoreBoardActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refreshServerLabel();
+        if (skipNextResumeReload) {
+            skipNextResumeReload = false;
+            return;
+        }
         boolean shouldPrompt = showCloud && !cloudPermissionAutoPrompted;
         if (shouldPrompt) {
             cloudPermissionAutoPrompted = true;
@@ -157,6 +162,8 @@ public class ScoreBoardActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         if (lanPermission.onRequestPermissionsResult(requestCode, permissions, grantResults)) {
+            // 权限回调结束后系统会立即调用 onResume，跳过该次重复 reload 以免二次弹窗或取消刚发起的请求。
+            skipNextResumeReload = true;
             return;
         }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
@@ -255,6 +262,7 @@ public class ScoreBoardActivity extends Activity {
                 adapter.replace(List.of());
                 return;
             }
+            cloudPermissionAutoPrompted = true;
             emptyState.setText(R.string.lan_permission_requesting);
             lanPermission.runWithPermission(host,
                     () -> executeCloudRankFetch(request, selected),

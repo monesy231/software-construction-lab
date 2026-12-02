@@ -66,10 +66,11 @@ public final class LocalNetworkPermission {
         if (rawHost == null || rawHost.isBlank()) {
             return false;
         }
-        String host = ServerConfig.sanitizeHost(rawHost).toLowerCase(Locale.ROOT);
-        if (host.startsWith("[") && host.endsWith("]") && host.length() > 2) {
-            host = host.substring(1, host.length() - 1);
+        String parsed = ServerConfig.parseHost(rawHost);
+        if (parsed == null) {
+            return false;
         }
+        String host = parsed.toLowerCase(Locale.ROOT);
         // 回环地址不属于局域网通信。
         if ("localhost".equals(host) || "::1".equals(host)) {
             return false;

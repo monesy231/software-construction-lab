@@ -98,9 +98,14 @@ public final class BattleSocketClient {
         Socket localSocket = null;
         try {
             localSocket = new Socket();
+            // 先暴露套接字引用，便于用户在连接阻塞期间点击“取消匹配”时立刻 close() 中断 connect()。
+            this.socket = localSocket;
+            if (closed.get()) {
+                closeSocketQuietly(localSocket);
+                return;
+            }
             localSocket.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MS);
             localSocket.setTcpNoDelay(true);
-            this.socket = localSocket;
 
             BufferedReader in = new BufferedReader(
                     new InputStreamReader(localSocket.getInputStream(), StandardCharsets.UTF_8));

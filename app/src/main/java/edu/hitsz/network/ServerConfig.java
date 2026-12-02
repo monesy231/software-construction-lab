@@ -3,6 +3,8 @@ package edu.hitsz.network;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.UUID;
 
 /**
@@ -81,20 +83,30 @@ public final class ServerConfig {
     }
 
     public static String sanitizeHost(String raw) {
+        String host = parseHost(raw);
+        return host == null ? DEFAULT_HOST : host;
+    }
+
+    /** 解析设置输入。主机字段允许 IPv6 方括号，端口由单独的字段提供。 */
+    public static String parseHost(String raw) {
         if (raw == null) {
-            return DEFAULT_HOST;
+            return null;
         }
         String trimmed = raw.trim();
-        if (trimmed.startsWith("http://")) {
+        if (trimmed.regionMatches(true, 0, "http://", 0, "http://".length())) {
             trimmed = trimmed.substring("http://".length());
-        } else if (trimmed.startsWith("https://")) {
+        } else if (trimmed.regionMatches(true, 0, "https://", 0, "https://".length())) {
             trimmed = trimmed.substring("https://".length());
         }
         int slash = trimmed.indexOf('/');
         if (slash >= 0) {
             trimmed = trimmed.substring(0, slash);
         }
-        return isValidHost(trimmed) ? trimmed : DEFAULT_HOST;
+        trimmed = trimmed.trim();
+        if (trimmed.startsWith("[") && trimmed.endsWith("]") && trimmed.contains(":")) {
+            trimmed = trimmed.substring(1, trimmed.length() - 1);
+        }
+        return isValidHost(trimmed) ? trimmed : null;
     }
 
     public static boolean isValidHost(String host) {
@@ -115,7 +127,12 @@ public final class ServerConfig {
                 return false;
             }
         }
-        return true;
+        try {
+            // 只检查语法，不做 DNS 查询，避免设置界面在主线程等待网络。
+            return new URI("http://" + formatHostForUrl(trimmed)).getHost() != null;
+        } catch (URISyntaxException invalidHost) {
+            return false;
+        }
     }
 
     public static boolean isValidPort(int port) {
@@ -125,6 +142,10 @@ public final class ServerConfig {
     public static String buildHttpBaseUrl(String host, int port) {
         String safeHost = sanitizeHost(host);
         int safePort = isValidPort(port) ? port : DEFAULT_HTTP_PORT;
-        return "http://" + safeHost + ":" + safePort;
+        return "http://" + formatHostForUrl(safeHost) + ":" + safePort;
+    }
+
+    private static String formatHostForUrl(String host) {
+        return host.contains(":") ? "[" + host + "]" : host;
     }
 }

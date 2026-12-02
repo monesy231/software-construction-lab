@@ -72,7 +72,7 @@
 ### 2. Android 客户端（`edu.hitsz.network` 与页面集成）
 
 - 在 `AndroidManifest.xml` 中声明 `INTERNET`、`ACCESS_WIFI_STATE`、`ACCESS_LOCAL_NETWORK` 权限并配置 `android:usesCleartextTraffic="true"`；在 Android 17（API 37+）访问局域网服务器前通过 `LocalNetworkPermission` / `LanPermissionHelper` 动态申请局域网访问权限。
-- **服务端地址配置（`ServerConfig` + `ServerSettingsDialog`）**：默认连接 `10.0.2.2`（模拟器访问宿主机），HTTP 端口 `8080`、Socket 端口 `8888`，支持界面随时切换为局域网 IP 或云服务器 IP 并测试连接。
+- **服务端地址配置**默认连接 `10.0.2.2`（模拟器访问宿主机），HTTP 端口 `8080`、Socket 端口 `8888`。「测试连接」会按设置页当前填写的地址和端口，分别显示云排行榜和对战的连接结果。设置与探测由 `ServerConfig` 和 `ServerSettingsDialog` 实现。
 - **云端全服排行榜同步（`CloudRankClient` + `ScoreBoardActivity` + `GameActivity`）**：全局复用单例 `OkHttpClient` 经 `enqueue()` 异步请求、`Gson` 解析并在主线程刷新 `ListView`。单机与对战结算保存成绩时同时写入本地 SQLite 与上传云端（离线或拒权时平滑降级保留本地记录），排行榜页支持「本地排行榜 / 云端全服榜」双标签切换及按每批 100 条自动分片将全部本地成绩幂等同步到云端。
 - **双人实时得分对战（`BattleSocketClient` + `BattleSessionHolder` + `BattleLobbyActivity` + `Game` + `GameActivity`）**：子线程建连与阻塞 `readLine()` 收帧、独立写线程 `println()` 发帧、主线程 `Executor` 刷新界面。游戏画布右上角实时显示对手昵称、得分与生命状态，分数或血量变化即时同步并约每 500ms 维持心跳；本方先阵亡时弹窗实时追踪对手分数直至双方结束并展示权威结算结果。
 

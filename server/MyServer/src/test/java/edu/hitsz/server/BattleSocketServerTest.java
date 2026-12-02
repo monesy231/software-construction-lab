@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -191,6 +192,64 @@ public class BattleSocketServerTest {
     }
 
     @Test
+    public void liveOpponentLeavingFirstShouldRemainTheReasonWhenTheSurvivorDies() throws IOException {
+        try (TestClient active = new TestClient(server.getPort());
+             TestClient leaving = new TestClient(server.getPort())) {
+            active.sendJson("{\"type\":\"JOIN\",\"playerName\":\"Active\",\"difficulty\":\"NORMAL\"}");
+            assertEquals("WAITING", active.readPacket().type);
+            leaving.sendJson("{\"type\":\"JOIN\",\"playerName\":\"Leaving\",\"difficulty\":\"NORMAL\"}");
+            assertEquals("START", active.readPacket().type);
+            assertEquals("START", leaving.readPacket().type);
+
+            leaving.sendJson("{\"type\":\"STATE\",\"score\":160,\"hp\":90,\"alive\":true}");
+            assertEquals("OPPONENT_STATE", active.readPacket().type);
+            leaving.sendJson("{\"type\":\"LEAVE\"}");
+            BattlePacket opponentLeft = active.readPacket();
+            assertEquals("OPPONENT_DEAD", opponentLeft.type);
+            assertTrue(opponentLeft.disconnected);
+            assertEquals(Integer.valueOf(160), opponentLeft.opponentScore);
+
+            // 留下的一方继续游戏，最终分数照常用于结算。
+            active.sendJson("{\"type\":\"DEAD\",\"score\":265,\"hp\":0}");
+            BattlePacket result = active.readPacket();
+            assertEquals("GAME_OVER", result.type);
+            assertEquals("OPPONENT_DISCONNECTED", result.reason);
+            assertEquals("WIN", result.result);
+            assertEquals(Integer.valueOf(265), result.selfScore);
+            assertEquals(Integer.valueOf(160), result.opponentScore);
+        }
+    }
+
+    @Test
+    public void leavingAfterReportingDeathShouldStillSettleAsBothDead() throws IOException {
+        try (TestClient active = new TestClient(server.getPort());
+             TestClient leaving = new TestClient(server.getPort())) {
+            active.sendJson("{\"type\":\"JOIN\",\"playerName\":\"Active\",\"difficulty\":\"NORMAL\"}");
+            assertEquals("WAITING", active.readPacket().type);
+            leaving.sendJson("{\"type\":\"JOIN\",\"playerName\":\"Leaving\",\"difficulty\":\"NORMAL\"}");
+            assertEquals("START", active.readPacket().type);
+            assertEquals("START", leaving.readPacket().type);
+
+            leaving.sendJson("{\"type\":\"DEAD\",\"score\":160,\"hp\":0}");
+            BattlePacket opponentDead = active.readPacket();
+            assertEquals("OPPONENT_DEAD", opponentDead.type);
+            assertFalse(opponentDead.disconnected);
+            assertEquals("WAITING_OPPONENT_FINISH", leaving.readPacket().type);
+            // 已结束战斗的玩家离场时，服务器应保留其阵亡结果。
+            leaving.sendJson("{\"type\":\"LEAVE\"}");
+            leaving.expectEndOfStream();
+
+            active.sendJson("{\"type\":\"DEAD\",\"score\":100,\"hp\":0}");
+            BattlePacket result = active.readPacket();
+            assertEquals("GAME_OVER", result.type);
+            assertEquals("BOTH_DEAD", result.reason);
+            assertEquals("LOSE", result.result);
+            assertEquals(Integer.valueOf(100), result.selfScore);
+            assertEquals(Integer.valueOf(160), result.opponentScore);
+        }
+    }
+
+    @Test
     public void quickMatchShouldNotOverwriteCustomRoomNamedMatch1() throws IOException {
         try (TestClient customHost = new TestClient(server.getPort());
              TestClient quick1 = new TestClient(server.getPort());
@@ -252,6 +311,10 @@ public class BattleSocketServerTest {
             String line = reader.readLine();
             assertNotNull("Expected server JSON line before EOF", line);
             return gson.fromJson(line, BattlePacket.class);
+        }
+
+        void expectEndOfStream() throws IOException {
+            assertNull(reader.readLine());
         }
 
         @Override

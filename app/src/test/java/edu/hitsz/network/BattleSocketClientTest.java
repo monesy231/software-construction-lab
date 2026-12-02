@@ -140,4 +140,19 @@ public class BattleSocketClientTest {
         });
         assertEquals(Integer.valueOf(420), replayedScore.get());
     }
+
+    @Test
+    public void disconnectBeforeConnectCompletesShouldStayClosedWithoutErrorCallback() throws InterruptedException {
+        CountDownLatch disconnectedCalled = new CountDownLatch(1);
+        BattleSocketClient client = new BattleSocketClient(Runnable::run, new BattleSocketClient.Listener() {
+            @Override
+            public void onDisconnected(String reason) {
+                disconnectedCalled.countDown();
+            }
+        });
+        client.disconnect();
+        client.connectAndJoin("127.0.0.1", serverSocket.getLocalPort(), "P1", GameDifficulty.NORMAL, "");
+        assertTrue(client.isClosed());
+        assertEquals(1, disconnectedCalled.getCount());
+    }
 }

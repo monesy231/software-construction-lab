@@ -21,8 +21,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import edu.hitsz.application.GameDifficulty;
@@ -32,6 +36,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -43,11 +48,12 @@ public class CloudRankClientTest {
     private static final int MOCK_SERVER_MAX_BATCH = 200;
     private final Gson gson = new Gson();
     private final List<CloudRankItem> store = new ArrayList<>();
-    private final java.util.concurrent.atomic.AtomicInteger syncRequestCount =
-            new java.util.concurrent.atomic.AtomicInteger(0);
+    private final AtomicInteger syncRequestCount = new AtomicInteger();
     private ServerSocket serverSocket;
     private Thread serverThread;
     private volatile boolean running;
+    private volatile boolean truncateResponses;
+    private volatile int truncateSyncResponseNumber;
     private String baseUrl;
     private long seqId = 1L;
 
@@ -210,6 +216,64 @@ public class CloudRankClientTest {
     }
 
     @Test
+    public void interruptedResponseShouldReportFailureForFetchUploadAndHealth() throws Exception {
+        truncateResponses = true;
+        var fetch = new ResultProbe<List<ScoreRecord>>();
+        var upload = new ResultProbe<CloudRankClient.UploadResult>();
+        var health = new ResultProbe<String>();
+        var item = new CloudRankItem("Pilot", 980, GameDifficulty.NORMAL, 2000L, "lost-response");
+
+        CloudRankClient.fetchRanks(baseUrl, GameDifficulty.NORMAL, Runnable::run, fetch);
+        CloudRankClient.uploadRank(baseUrl, item, Runnable::run, upload);
+        CloudRankClient.checkHealth(baseUrl, Runnable::run, health);
+
+        fetch.assertInterruptedResponse();
+        upload.assertInterruptedResponse();
+        health.assertInterruptedResponse();
+
+        // 成绩已入库但响应丢失，重试同一局应返回已有记录。
+        truncateResponses = false;
+        var retry = new ResultProbe<CloudRankClient.UploadResult>();
+        CloudRankClient.uploadRank(baseUrl, item, Runnable::run, retry);
+        assertFalse(retry.result.get(5, TimeUnit.SECONDS).inserted());
+    }
+
+    @Test
+    public void interruptedSecondChunkShouldStopAndAllowIdempotentRetry() throws Exception {
+        var first = new CloudRankItem("Pilot A", 100, GameDifficulty.NORMAL, 1000L, "retry-a");
+        var second = new CloudRankItem("Pilot B", 200, GameDifficulty.NORMAL, 2000L, "retry-b");
+        var third = new CloudRankItem("Pilot C", 300, GameDifficulty.NORMAL, 3000L, "retry-c");
+        List<CloudRankItem> records = List.of(first, second, third);
+        truncateSyncResponseNumber = 2;
+
+        var interrupted = new ResultProbe<CloudRankClient.SyncResult>();
+        CloudRankClient.syncBatch(baseUrl, records, 1, Runnable::run, interrupted);
+        interrupted.assertInterruptedResponse();
+        assertEquals(2, syncRequestCount.get());
+
+        // 第二批的写入已经提交，尚未发送的第三批在重试时补齐。
+        var retry = new ResultProbe<CloudRankClient.SyncResult>();
+        CloudRankClient.syncBatch(baseUrl, records, 1, Runnable::run, retry);
+        assertEquals(new CloudRankClient.SyncResult(1, 2), retry.result.get(5, TimeUnit.SECONDS));
+        assertEquals(5, syncRequestCount.get());
+    }
+
+    @Test
+    public void cancellingSyncShouldSuppressQueuedFailure() throws InterruptedException {
+        truncateSyncResponseNumber = 1;
+        var callbacks = new LinkedBlockingQueue<Runnable>();
+        var probe = new ResultProbe<CloudRankClient.SyncResult>();
+        var item = new CloudRankItem("Pilot", 100, GameDifficulty.NORMAL, 1000L, "cancelled");
+        var task = CloudRankClient.syncBatch(baseUrl, List.of(item), callbacks::add, probe);
+
+        Runnable callback = callbacks.poll(5, TimeUnit.SECONDS);
+        assertNotNull(callback);
+        task.cancel();
+        callback.run();
+        assertEquals(0, probe.callbackCount.get());
+    }
+
+    @Test
     public void localNetworkPermissionHostClassificationShouldMatchAndroid17Rules() {
         assertTrue(LocalNetworkPermission.requiresPermissionForHost("10.0.2.2"));
         assertTrue(LocalNetworkPermission.requiresPermissionForHost("192.168.1.10"));
@@ -228,6 +292,9 @@ public class CloudRankClientTest {
         assertFalse(LocalNetworkPermission.requiresPermissionForHost("47.100.12.34"));
         assertFalse(LocalNetworkPermission.requiresPermissionForHost("172.32.0.1"));
         assertFalse(LocalNetworkPermission.requiresPermissionForHost("api.example.com"));
+        assertFalse(LocalNetworkPermission.requiresPermissionForHost("bad host name"));
+        assertFalse(LocalNetworkPermission.requiresPermissionForHost("192.168.1.999"));
+        assertFalse(LocalNetworkPermission.requiresPermissionForHost(""));
     }
 
     @Test
@@ -254,6 +321,30 @@ public class CloudRankClientTest {
                 latch.countDown();
             }
         };
+    }
+
+    private static final class ResultProbe<T> implements CloudRankClient.ResultCallback<T> {
+        final CompletableFuture<T> result = new CompletableFuture<>();
+        final AtomicInteger callbackCount = new AtomicInteger();
+
+        @Override
+        public void onSuccess(T value) {
+            callbackCount.incrementAndGet();
+            result.complete(value);
+        }
+
+        @Override
+        public void onFailure(String errorMessage) {
+            callbackCount.incrementAndGet();
+            result.completeExceptionally(new IOException(errorMessage));
+        }
+
+        void assertInterruptedResponse() {
+            ExecutionException error = assertThrows(ExecutionException.class,
+                    () -> result.get(5, TimeUnit.SECONDS));
+            assertEquals("unexpected end of stream", error.getCause().getMessage());
+            assertEquals(1, callbackCount.get());
+        }
     }
 
     private void serveLoop() {
@@ -293,10 +384,11 @@ public class CloudRankClientTest {
         int statusCode = 200;
         String statusText = "OK";
         String responseJson;
+        boolean truncate = truncateResponses;
         if (path.startsWith("/api/health")) {
             responseJson = "{\"code\":200,\"status\":\"ok\"}";
         } else if (path.startsWith("/api/ranks/sync")) {
-            syncRequestCount.incrementAndGet();
+            truncate |= syncRequestCount.incrementAndGet() == truncateSyncResponseNumber;
             List<CloudRankItem> items = gson.fromJson(body, ITEM_LIST_TYPE);
             if (items.size() > MOCK_SERVER_MAX_BATCH) {
                 statusCode = 400;
@@ -338,7 +430,8 @@ public class CloudRankClientTest {
                 + "Content-Length: " + payload.length + "\r\n"
                 + "Connection: close\r\n\r\n";
         out.write(headers.getBytes(StandardCharsets.US_ASCII));
-        out.write(payload);
+        // 保留完整响应头和原长度，仅在响应体传输途中断开。
+        out.write(payload, 0, truncate ? payload.length - 1 : payload.length);
         out.flush();
     }
 
