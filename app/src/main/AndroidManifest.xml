@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 实验五网络权限：云端排行榜 HTTP 与双人联机对战 TCP Socket 通信；Android 17+ 访问局域网需 ACCESS_LOCAL_NETWORK。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -7,7 +12,8 @@
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/AppTheme"
-        android:supportsRtl="true">
+        android:supportsRtl="true"
+        android:usesCleartextTraffic="true">
         <!-- 点击桌面图标后进入主菜单。 -->
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
@@ -20,7 +26,9 @@
             android:name=".GameActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:exported="false" />
-        <!-- 排行榜由主菜单或结算页打开，仅供应用内部使用。 -->
+        <!-- 排行榜由主菜单或结算页打开，支持本地与云端全服榜切换。 -->
         <activity android:name=".ScoreBoardActivity" android:exported="false" />
+        <!-- 双人实时对战匹配大厅：连接 Socket 服务端并等待配对开局。 -->
+        <activity android:name=".BattleLobbyActivity" android:exported="false" />
     </application>
 </manifest>

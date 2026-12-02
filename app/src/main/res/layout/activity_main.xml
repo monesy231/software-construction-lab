@@ -15,8 +15,8 @@
         android:padding="24dp">
 
         <ImageView
-            android:layout_width="106dp"
-            android:layout_height="106dp"
+            android:layout_width="96dp"
+            android:layout_height="96dp"
             android:importantForAccessibility="no"
             android:scaleType="fitCenter"
             android:src="@drawable/hero" />
@@ -24,17 +24,17 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="10dp"
             android:accessibilityHeading="true"
             android:text="@string/menu_title"
             android:textColor="#F1F7FF"
-            android:textSize="38sp"
+            android:textSize="36sp"
             android:textStyle="bold" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="26dp"
+            android:layout_marginTop="20dp"
             android:background="@drawable/menu_panel"
             android:orientation="vertical"
             android:padding="18dp">
@@ -42,14 +42,14 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
+                android:layout_marginBottom="10dp"
                 android:accessibilityHeading="true"
                 android:text="@string/select_difficulty"
                 android:textColor="#C7DAF2"
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
-            <!-- 三个按钮共用样式，由 MainActivity 传递所选难度。 -->
+            <!-- 单机三档难度按钮。 -->
             <Button
                 android:id="@+id/start_easy"
                 style="@style/DifficultyButton"
@@ -67,19 +67,33 @@
                 android:layout_marginTop="8dp"
                 android:text="@string/difficulty_hard" />
 
-            <!-- 从主菜单打开本地排行榜，无需先开始游戏。 -->
+            <!-- 实验五必做网络功能一：双人实时得分对战入口。 -->
+            <Button
+                android:id="@+id/start_battle"
+                style="@style/DifficultyButton"
+                android:layout_marginTop="12dp"
+                android:text="@string/battle_menu_button" />
+
+            <!-- 实验四本地排行榜 + 实验五云端全服排行榜同步入口。 -->
             <Button
                 android:id="@+id/open_rankings"
                 style="@style/DifficultyButton"
                 android:layout_marginTop="8dp"
-                android:text="@string/ranking_title" />
+                android:text="@string/ranking_menu_title" />
+
+            <!-- 服务端地址配置入口（支持模拟器 10.0.2.2 / 局域网 / 云服务器）。 -->
+            <Button
+                android:id="@+id/open_server_settings"
+                style="@style/DifficultyButton"
+                android:layout_marginTop="8dp"
+                android:text="@string/server_settings_button" />
 
             <!-- 开关同时控制背景音乐和音效，选项会保存在本地。 -->
             <Switch
                 android:id="@+id/audio_switch"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="12dp"
                 android:minHeight="48dp"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"

@@ -2,19 +2,28 @@
 <resources>
     <string name="app_name">AircraftWar2026</string>
     <string name="menu_title">飞机大战</string>
-    <string name="select_difficulty">选择难度</string>
+    <string name="select_difficulty">选择模式与难度</string>
     <string name="difficulty_easy">简单模式</string>
     <string name="difficulty_normal">普通模式</string>
     <string name="difficulty_hard">困难模式</string>
     <string name="audio_switch">音乐与音效</string>
+
+    <!-- 主菜单新增联机与服务器入口文案。 -->
+    <string name="battle_menu_button">双人实时对战</string>
+    <string name="server_settings_button">服务器设置</string>
+    <string name="ranking_menu_title">排行榜（本地 / 云端）</string>
+
     <!-- 结算文案按参数填入难度和本局得分。 -->
     <string name="result_title">本局结束</string>
     <string name="result_message">%1$s模式\n得分 %2$d</string>
     <string name="return_to_menu">返回菜单</string>
     <string name="play_again">再玩一局</string>
-    <!-- 游戏结算入口和本地排行榜的文案。 -->
-    <string name="save_result">保存并查看</string>
-    <string name="ranking_title">本地排行榜</string>
+
+    <!-- 游戏结算入口、本地与云端排行榜文案。 -->
+    <string name="save_result">保存并同步</string>
+    <string name="ranking_title">排行榜</string>
+    <string name="ranking_source_local">本地排行榜</string>
+    <string name="ranking_source_cloud">云端全服榜</string>
     <string name="ranking_easy">简单</string>
     <string name="ranking_normal">普通</string>
     <string name="ranking_hard">困难</string>
@@ -23,9 +32,20 @@
     <string name="ranking_points">分数</string>
     <string name="ranking_date">时间</string>
     <string name="ranking_date_time">%1$s\n%2$s</string>
-    <string name="ranking_loading">正在读取成绩…</string>
-    <string name="ranking_empty">该难度暂无成绩</string>
-    <string name="ranking_load_failed">读取成绩失败，请返回后重试。</string>
+    <string name="ranking_loading">正在读取本地成绩…</string>
+    <string name="ranking_empty">该难度暂无本地成绩</string>
+    <string name="ranking_load_failed">读取本地成绩失败，请返回后重试。</string>
+    <string name="ranking_cloud_loading">正在从云端拉取全服榜单…</string>
+    <string name="ranking_cloud_empty">该难度暂无云端全服成绩</string>
+    <string name="ranking_cloud_load_failed">云端榜单拉取失败：%1$s\n请确认服务端已启动，或点击上方修改服务器地址。</string>
+    <string name="ranking_cloud_refresh">刷新云端榜</string>
+    <string name="ranking_cloud_sync">同步本地到云端</string>
+    <string name="ranking_syncing">正在同步本地成绩至云端…</string>
+    <string name="ranking_sync_empty">当前没有可同步的本地成绩</string>
+    <string name="ranking_sync_success">云端同步完成：新增 %1$d 条，已存在 %2$d 条</string>
+    <string name="ranking_sync_failed">云端同步失败：%1$s</string>
+    <string name="ranking_upload_success">已保存到本地并同步至云端全服榜</string>
+    <string name="ranking_upload_offline">已保存到本地，云端同步失败（可在排行榜中手动同步）</string>
     <string name="ranking_add">＋ 添加记录</string>
     <string name="ranking_add_title">添加%1$s模式记录</string>
     <string name="ranking_add_save">保存</string>
@@ -37,4 +57,64 @@
     <string name="ranking_delete_label">删除第 %1$d 名 %2$s 的记录</string>
     <string name="ranking_delete_message">删除 %1$s 的 %2$d 分记录？</string>
     <string name="ranking_delete_failed">删除成绩失败，请重试。</string>
+
+    <!-- 服务器地址配置弹窗文案。 -->
+    <string name="server_settings_title">服务端地址设置</string>
+    <string name="server_settings_hint">模拟器调试默认填 10.0.2.2；真机局域网填电脑 IP；云端填公网 IP。</string>
+    <string name="server_host_label">服务器 IP / 主机名</string>
+    <string name="server_host_hint">例如 10.0.2.2 或 192.168.1.10</string>
+    <string name="server_http_port_label">云排行榜 HTTP 端口</string>
+    <string name="server_socket_port_label">双人对战 Socket 端口</string>
+    <string name="server_test_connection">测试连接</string>
+    <string name="server_reset_default">恢复默认</string>
+    <string name="server_save">保存设置</string>
+    <string name="server_saved">服务器地址已保存</string>
+    <string name="server_host_invalid">请输入有效的服务器 IP 或主机名</string>
+    <string name="server_port_invalid">端口须为 1 至 65535 的整数</string>
+    <string name="server_testing">正在测试连接…</string>
+    <string name="server_test_ok">连接成功：%1$s</string>
+    <string name="server_test_failed">连接失败：%1$s</string>
+    <string name="server_http_summary">云端服务：%1$s:%2$d（点击修改）</string>
+    <string name="server_socket_summary">对战服务：%1$s:%2$d</string>
+    <string name="server_edit_short">修改</string>
+
+    <!-- 双人实时得分对战大厅与对战过程文案。 -->
+    <string name="battle_lobby_title">双人实时得分对战</string>
+    <string name="battle_lobby_subtitle">通过 TCP Socket 连接独立服务端，两人同步开局、实时同步双方得分与生命状态</string>
+    <string name="battle_player_name">玩家昵称</string>
+    <string name="battle_player_name_hint">输入你的昵称（必填）</string>
+    <string name="battle_difficulty_label">对战难度</string>
+    <string name="battle_room_label">房间号（选填）</string>
+    <string name="battle_room_hint">留空则快速匹配；填相同房间号可与指定好友开局</string>
+    <string name="battle_start_match">连接并开始匹配</string>
+    <string name="battle_cancel_match">取消匹配</string>
+    <string name="battle_back">返回主菜单</string>
+    <string name="battle_status_idle">未连接：填写昵称后点击开始匹配</string>
+    <string name="battle_status_connecting">正在连接对战服务器 %1$s:%2$d…</string>
+    <string name="battle_status_matched">匹配成功！房间 %1$s · 对手：%2$s，正在进入战场…</string>
+    <string name="battle_status_disconnected">连接已断开：%1$s</string>
+    <string name="battle_waiting_title">已阵亡 · 等待对手结束</string>
+    <string name="battle_waiting_message">房间：%1$s（%2$s模式）\n我方最终得分：%3$d\n对手（%4$s）当前得分：%5$d | 生命：%6$d\n\n双方均阵亡后将同步展示最终胜负结果…</string>
+    <string name="battle_waiting_leave">提前退出</string>
+    <string name="battle_result_win">对战胜利！</string>
+    <string name="battle_result_lose">惜败对手</string>
+    <string name="battle_result_draw">势均力敌（平局）</string>
+    <string name="battle_result_message">房间：%1$s（%2$s模式）\n\n我方（%3$s）：%4$d 分\n对手（%5$s）：%6$d 分%7$s</string>
+    <string name="battle_result_opponent_left">\n\n（注：对手中途断开连接，已按最终得分裁决）</string>
+    <string name="battle_save_and_upload">上传成绩至云端</string>
+    <string name="battle_play_again">再来一局</string>
+    <string name="battle_exit_confirm_title">退出联机对战</string>
+    <string name="battle_exit_confirm_message">当前正在双人实时对战中，退出将断开连接并结束本方战斗，确定退出？</string>
+    <string name="battle_exit_confirm_positive">确认退出</string>
+    <string name="battle_upload_done">已保存到本地并上传至云端全服榜</string>
+    <string name="battle_upload_local_only">已保存到本地排行榜（云端暂不可达）</string>
+    <string name="battle_opponent_disconnected_toast">对手已断开连接，继续战斗或阵亡后将自动结算</string>
+    <string name="battle_opponent_dead_toast">对手 %1$s 已阵亡（最终得分 %2$d）</string>
+    <string name="battle_connection_lost_title">联机连接中断</string>
+    <string name="battle_connection_lost_message">与对战服务器的连接已中断（%1$s）。\n本方当前得分：%2$d\n对手最后已知得分：%3$d</string>
+
+    <!-- Android 17 局域网访问权限提示文案。 -->
+    <string name="lan_permission_requesting">Android 17 连接局域网服务器需要授予「局域网访问」权限…</string>
+    <string name="lan_permission_denied">未授予「局域网访问」权限，无法连接局域网服务器（请在系统权限设置中允许后重试）。</string>
+    <string name="lan_permission_denied_saved_local">成绩已保存到本地，但未授予「局域网访问」权限，暂未上传云端。</string>
 </resources>

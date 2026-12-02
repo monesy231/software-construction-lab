@@ -2,7 +2,7 @@
 
 将已有的 Java Windows 桌面版《飞机大战》迁移到 Android，并逐步完成界面、音效、本地排行榜、云端排行榜和双人得分对战。本仓库保存《软件构造实践》课程项目的 Android 源码、实验文档和分阶段提交记录。
 
-**实验一至四已完成。** 从主菜单可选择难度、设置音乐与音效或打开本地排行榜。
+**实验一至五已完成。** 从主菜单可选择单机难度、进入双人实时得分对战、查看与同步本地/云端全服排行榜、设置服务端地址或开关音乐与音效。
 
 ## 项目要完成什么
 
@@ -24,7 +24,7 @@
 | 实验二：代码迁移 | 搭建 Android 工程，迁移图片和游戏模型，使用 `SurfaceView` 绘制，接入触屏控制及完整游戏循环 | 可运行源码、四阶段迁移提交、AI 使用日志 | 已完成 |
 | 实验三：界面与音效 | 选择三种难度，切换音乐与音效，进入对应场景并查看本局结算 | 难度菜单、游戏页面、原版配乐与音效 | 已完成 |
 | 实验四：本地排行榜 | 录入昵称并保存成绩，按难度查询，支持添加、删除和重启后读取 | `ListView`、自定义 `BaseAdapter` 与 SQLite DAO | 已完成 |
-| 实验五：网络功能 | 开发云端排行榜服务及客户端，完成双人房间、同步开局、得分与生命状态交换、胜负结算 | 服务端、Android 网络模块、两项联网功能演示 | 待开发 |
+| 实验五：网络功能 | 开发云端排行榜服务及客户端，完成双人房间、同步开局、得分与生命状态交换、胜负结算 | 独立 Java 服务端（HTTP 8080 + Socket 8888）、Android 网络模块、云端全服榜同步与双人实时对战 | 已完成 |
 | 实验六：扩展完善 | 整合高级敌机、冰冻道具、强化弹道等已有机制，完善扩展玩法与交互体验 | 扩展功能演示 | 待开发 |
 | 实验七：联调与结题 | 完成系统联调，整理操作说明、运行截图、核心设计和提交记录 | 最终工程与结题报告 | 待开发 |
 
@@ -51,6 +51,46 @@
 - 在主菜单打开**本地排行榜**时先查看简单榜，可切换到普通或困难榜。列表显示名次、昵称、得分和记录时间，并高亮第一名。
 - 在排行榜内可使用**添加记录**手动录入昵称和得分，或通过行末按钮确认删除指定记录。每档按得分降序排列，同分时较新的记录优先。
 - `ScoreBoardActivity` 使用 `ListView` 和自定义 `RankAdapter` 复用行视图，记录变更后调用 `notifyDataSetChanged()` 刷新列表。两种存储实现共用 `ScoreDao` 接口，应用使用 `RankDbHelper` 管理私有 SQLite 数据库 `rank.db`。存储操作在后台执行，成绩在应用重启后仍可读取。
+
+## 实验五网络功能（云端全服排行榜同步 + 双人实时得分对战）
+
+严格遵循实验五讲义与 `HTTPDemo`、`SocketDemo` 推荐的 C/S 架构，将独立 Java 服务端与 Android 客户端解耦设计：
+
+### 1. 独立 Java 服务端（`server/`）
+
+- 独立 Gradle Java 项目（含 `:MyServer` Java Module），无需 Android SDK，可在 PC 本机、局域网主机或腾讯云/阿里云服务器直接运行或打包可执行 JAR（`aircraft-war-server-all.jar`）。
+- **云端全服排行榜 HTTP 服务（`RankHttpServer`，默认端口 `8080`）**：基于 JDK 自带 `com.sun.net.httpserver.HttpServer`，使用 `SqliteServerRankDao`（SQLite `cloud_rank.db` + `ORDER BY score DESC, played_at DESC, id DESC LIMIT ?` + `round_id UNIQUE` 幂等防重，内置 `JsonFileServerRankDao` 回退实现）。
+  - `POST /api/ranks`：上传单条成绩（兼容讲义最小 JSON `{"name":"胡欢欢","score":980}` 及完整 `difficulty`/`playedAt`/`roundId` 字段）。
+  - `GET /api/ranks?difficulty=EASY|NORMAL|HARD&limit=50`：按难度从服务端排序返回全服榜单。
+  - `POST /api/ranks/sync`：批量幂等同步客户端本地成绩。
+  - `GET /api/health`：服务端健康检查与连通性测试。
+- **双人实时得分对战 TCP Socket 服务（`BattleSocketServer`，默认端口 `8888`）**：基于原生 `ServerSocket`，每客户端独立线程，采用 UTF-8 `println` / `readLine` 换行分帧 JSON 协议（`BattleMatchmaker` + `BattleRoom` + `PlayerSession`）。
+  - **配对开局**：支持同难度快速匹配队列与指定房间号配对，凑齐 2 人后同步广播 `START`。
+  - **实时转发**：接收 `STATE`（分数、生命值、存活状态）并即时转发 `OPPONENT_STATE` 给对手。
+  - **结算裁决**：一方先阵亡时保留观战并持续同步存活对手得分；双方均阵亡（或对手断线）时由服务端裁决 `WIN` / `LOSE` / `DRAW` 并同步广播 `GAME_OVER`。
+
+### 2. Android 客户端（`edu.hitsz.network` 与页面集成）
+
+- 在 `AndroidManifest.xml` 中声明 `INTERNET`、`ACCESS_WIFI_STATE`、`ACCESS_LOCAL_NETWORK` 权限并配置 `android:usesCleartextTraffic="true"`；在 Android 17（API 37+）访问局域网服务器前通过 `LocalNetworkPermission` / `LanPermissionHelper` 动态申请局域网访问权限。
+- **服务端地址配置（`ServerConfig` + `ServerSettingsDialog`）**：默认连接 `10.0.2.2`（模拟器访问宿主机），HTTP 端口 `8080`、Socket 端口 `8888`，支持界面随时切换为局域网 IP 或云服务器 IP 并测试连接。
+- **云端全服排行榜同步（`CloudRankClient` + `ScoreBoardActivity` + `GameActivity`）**：全局复用单例 `OkHttpClient` 经 `enqueue()` 异步请求、`Gson` 解析并在主线程刷新 `ListView`。单机与对战结算保存成绩时同时写入本地 SQLite 与上传云端（离线或拒权时平滑降级保留本地记录），排行榜页支持「本地排行榜 / 云端全服榜」双标签切换及按每批 100 条自动分片将全部本地成绩幂等同步到云端。
+- **双人实时得分对战（`BattleSocketClient` + `BattleSessionHolder` + `BattleLobbyActivity` + `Game` + `GameActivity`）**：子线程建连与阻塞 `readLine()` 收帧、独立写线程 `println()` 发帧、主线程 `Executor` 刷新界面。游戏画布右上角实时显示对手昵称、得分与生命状态，分数或血量变化即时同步并约每 500ms 维持心跳；本方先阵亡时弹窗实时追踪对手分数直至双方结束并展示权威结算结果。
+
+### 3. 启动独立服务端与联调
+
+在 `AircraftWar2026/server` 目录执行：
+
+```powershell
+# 方式一：直接运行（同时监听 HTTP 8080 与 Socket 8888）
+.\gradlew.bat :MyServer:run
+
+# 方式二：打包独立可执行 JAR 并运行（适合上传云服务器）
+.\gradlew.bat :MyServer:fatJar
+java -jar MyServer\build\libs\aircraft-war-server-all.jar
+```
+
+- **本机双模拟器联调**：先启动服务端，在两个模拟器中保持默认地址 `10.0.2.2`（HTTP `8080` / Socket `8888`）即可完成云榜跨端同步与双人实时对战。
+- **局域网真机联调**：真机与 PC 连接同一 Wi-Fi，在 App 主菜单「服务器设置」中填入服务端启动时打印的本机局域网 IP，并放行 PC 防火墙 `8080` 与 `8888` 端口。
 
 ## 两项网络功能怎么做
 

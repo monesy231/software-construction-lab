@@ -8,23 +8,61 @@
     android:paddingHorizontal="12dp"
     android:paddingVertical="8dp">
 
-    <TextView
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:accessibilityHeading="true"
-        android:paddingStart="4dp"
-        android:paddingEnd="4dp"
-        android:text="@string/ranking_title"
-        android:textColor="@color/rank_text"
-        android:textSize="26sp"
-        android:textStyle="bold" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-    <!-- 三种难度只能选中一项，切换后读取对应的榜单。 -->
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:accessibilityHeading="true"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="@string/ranking_title"
+            android:textColor="@color/rank_text"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/ranking_server_endpoint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="?android:attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:paddingHorizontal="6dp"
+            android:textColor="@color/rank_top_text"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- 顶层切换：本地排行榜 vs 云端全服榜。 -->
+    <RadioGroup
+        android:id="@+id/ranking_source"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <RadioButton
+            android:id="@+id/ranking_source_local"
+            style="@style/RankDifficulty"
+            android:text="@string/ranking_source_local" />
+
+        <RadioButton
+            android:id="@+id/ranking_source_cloud"
+            style="@style/RankDifficulty"
+            android:text="@string/ranking_source_cloud" />
+    </RadioGroup>
+
+    <!-- 三种难度只能选中一项，切换后读取对应本地或云端榜单。 -->
     <RadioGroup
         android:id="@+id/ranking_difficulty"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
         android:orientation="horizontal">
 
         <RadioButton
@@ -43,7 +81,7 @@
             android:text="@string/ranking_hard" />
     </RadioGroup>
 
-    <!-- 表头与成绩行共用列样式，末尾为删除按钮预留同样宽度。 -->
+    <!-- 表头与成绩行共用列样式，本地榜末尾为删除按钮预留宽度，云端榜自动隐藏。 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -73,6 +111,7 @@
             android:text="@string/ranking_date" />
 
         <Space
+            android:id="@+id/ranking_delete_spacer"
             android:layout_width="@dimen/rank_delete_width"
             android:layout_height="0dp" />
     </LinearLayout>
@@ -97,15 +136,37 @@
             android:layout_height="match_parent"
             android:accessibilityLiveRegion="polite"
             android:gravity="center"
+            android:paddingHorizontal="16dp"
             android:text="@string/ranking_loading"
             android:textColor="@color/rank_muted"
             android:textSize="15sp" />
     </FrameLayout>
 
-    <!-- 为当前选中的难度手动添加一条成绩。 -->
-    <Button
-        android:id="@+id/ranking_add"
-        style="@style/DifficultyButton"
+    <!-- 底部操作栏：本地模式为“添加记录 + 同步到云端”；云端模式为“刷新云端榜 + 同步本地到云端”。 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="@string/ranking_add" />
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/ranking_primary_action"
+            style="@style/DifficultyButton"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:text="@string/ranking_add"
+            android:textSize="15sp" />
+
+        <Space
+            android:layout_width="8dp"
+            android:layout_height="0dp" />
+
+        <Button
+            android:id="@+id/ranking_sync_cloud"
+            style="@style/DifficultyButton"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:text="@string/ranking_cloud_sync"
+            android:textSize="15sp" />
+    </LinearLayout>
 </LinearLayout>

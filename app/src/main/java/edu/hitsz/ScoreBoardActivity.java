@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
 import android.view.WindowInsets;
+import android.widget.Button;
 import android.widget.ListView;
 import android.widget.RadioGroup;
 import android.widget.TextView;
@@ -18,20 +19,44 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 import edu.hitsz.application.GameDifficulty;
+import edu.hitsz.network.CloudRankClient;
+import edu.hitsz.network.CloudRankItem;
+import edu.hitsz.network.ServerConfig;
 import edu.hitsz.score.ScoreRecord;
+import okhttp3.Call;
 
-/** 本地排行榜页面：由 MainActivity 或 GameActivity 结算后打开，经 ScoreStorage 异步读写并通过 RankAdapter 与 ScoreEntry 完成展示和增删。 */
+/**
+ * 排行榜页面：支持「本地排行榜（SQLite）」与「云端全服榜（OkHttp + Gson）」切换，
+ * 支持三档难度筛选、本地增删、Android 17 局域网权限申请以及分片幂等同步全部本地成绩至云端服务器。
+ */
 public class ScoreBoardActivity extends Activity {
+    static final String EXTRA_SHOW_CLOUD = "edu.hitsz.extra.SHOW_CLOUD";
     private static final String TAG = "ScoreBoardActivity";
+
+    private final LanPermissionHelper lanPermission = new LanPermissionHelper(this);
     private GameDifficulty difficulty;
+    private boolean showCloud;
+    private boolean cloudPermissionAutoPrompted;
+    private ServerConfig serverConfig;
     private RankAdapter adapter;
     private TextView emptyState;
+    private TextView serverEndpointLabel;
+    private View deleteSpacer;
+    private Button primaryActionButton;
+    private Button syncCloudButton;
     private AlertDialog activeDialog;
+    private Call activeCloudCall;
+    private CloudRankClient.SyncTask activeSyncTask;
     private int loadRequest;
 
     static Intent newIntent(Context context, GameDifficulty difficulty) {
+        return newIntent(context, difficulty, false);
+    }
+
+    static Intent newIntent(Context context, GameDifficulty difficulty, boolean showCloud) {
         return new Intent(context, ScoreBoardActivity.class)
-                .putExtra(GameActivity.EXTRA_DIFFICULTY, difficulty.name());
+                .putExtra(GameActivity.EXTRA_DIFFICULTY, difficulty.name())
+                .putExtra(EXTRA_SHOW_CLOUD, showCloud);
     }
 
     @Override
@@ -51,16 +76,40 @@ public class ScoreBoardActivity extends Activity {
             return windowInsets;
         });
 
-        // 页面重建时恢复选中的难度，首次打开则读取入口传入的难度。
+        serverConfig = new ServerConfig(this);
         String selected = savedInstanceState == null
                 ? getIntent().getStringExtra(GameActivity.EXTRA_DIFFICULTY)
                 : savedInstanceState.getString(GameActivity.EXTRA_DIFFICULTY);
+        showCloud = savedInstanceState == null
+                ? getIntent().getBooleanExtra(EXTRA_SHOW_CLOUD, false)
+                : savedInstanceState.getBoolean(EXTRA_SHOW_CLOUD, false);
         difficulty = GameDifficulty.fromName(selected);
+
         adapter = new RankAdapter(this, this::confirmDelete);
         emptyState = findViewById(R.id.ranking_empty_state);
+        serverEndpointLabel = findViewById(R.id.ranking_server_endpoint);
+        deleteSpacer = findViewById(R.id.ranking_delete_spacer);
+        primaryActionButton = findViewById(R.id.ranking_primary_action);
+        syncCloudButton = findViewById(R.id.ranking_sync_cloud);
+
         ListView list = findViewById(R.id.lv_rank);
         list.setEmptyView(emptyState);
         list.setAdapter(adapter);
+
+        serverEndpointLabel.setOnClickListener(view -> openServerSettings());
+        refreshServerLabel();
+
+        RadioGroup sourcePicker = findViewById(R.id.ranking_source);
+        sourcePicker.check(showCloud ? R.id.ranking_source_cloud : R.id.ranking_source_local);
+        sourcePicker.setOnCheckedChangeListener((group, checkedId) -> {
+            boolean nextCloud = checkedId == R.id.ranking_source_cloud;
+            if (nextCloud != showCloud) {
+                showCloud = nextCloud;
+                list.setSelection(0);
+                updateModeUi();
+                reload(true, true);
+            }
+        });
 
         RadioGroup difficultyPicker = findViewById(R.id.ranking_difficulty);
         difficultyPicker.check(switch (difficulty) {
@@ -76,53 +125,119 @@ public class ScoreBoardActivity extends Activity {
                 next = GameDifficulty.HARD;
             }
             if (next != difficulty) {
-                // 切换难度时清空旧榜并回到列表顶部。
                 difficulty = next;
                 list.setSelection(0);
-                reload(true);
+                reload(true, false);
             }
         });
-        findViewById(R.id.ranking_add).setOnClickListener(view -> showAddDialog());
+
+        primaryActionButton.setOnClickListener(view -> {
+            if (showCloud) {
+                reload(false, true);
+            } else {
+                showAddDialog();
+            }
+        });
+        syncCloudButton.setOnClickListener(view -> syncLocalScoresToCloud());
+
+        updateModeUi();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        // 从其他页面返回时重新查询，显示刚保存的成绩。
-        reload(false);
+        refreshServerLabel();
+        boolean shouldPrompt = showCloud && !cloudPermissionAutoPrompted;
+        if (shouldPrompt) {
+            cloudPermissionAutoPrompted = true;
+        }
+        reload(false, shouldPrompt);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        if (lanPermission.onRequestPermissionsResult(requestCode, permissions, grantResults)) {
+            return;
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         outState.putString(GameActivity.EXTRA_DIFFICULTY, difficulty.name());
+        outState.putBoolean(EXTRA_SHOW_CLOUD, showCloud);
         super.onSaveInstanceState(outState);
     }
 
     @Override
     protected void onDestroy() {
-        // 页面销毁时关闭仍由它持有的弹窗。
+        lanPermission.clear();
+        cancelCloudCalls();
         if (activeDialog != null) {
             activeDialog.dismiss();
+            activeDialog = null;
         }
         super.onDestroy();
     }
 
-    private void reload(boolean clearRows) {
-        // 递增 loadRequest 丢弃过期异步结果，避免快速切难度时旧查询覆盖新榜。
+    private void updateModeUi() {
+        adapter.setDeleteVisible(!showCloud);
+        deleteSpacer.setVisibility(showCloud ? View.GONE : View.VISIBLE);
+        primaryActionButton.setText(showCloud ? R.string.ranking_cloud_refresh : R.string.ranking_add);
+    }
+
+    private void refreshServerLabel() {
+        serverEndpointLabel.setText(getString(R.string.server_http_summary,
+                serverConfig.getHost(), serverConfig.getHttpPort()));
+    }
+
+    private void openServerSettings() {
+        activeDialog = ServerSettingsDialog.show(this, lanPermission, () -> {
+            refreshServerLabel();
+            if (showCloud) {
+                reload(true, true);
+            }
+        });
+    }
+
+    private void cancelCloudCalls() {
+        if (activeCloudCall != null) {
+            activeCloudCall.cancel();
+            activeCloudCall = null;
+        }
+        if (activeSyncTask != null) {
+            activeSyncTask.cancel();
+            activeSyncTask = null;
+        }
+    }
+
+    private void reload(boolean clearRows, boolean allowPermissionPrompt) {
+        // 递增 loadRequest 丢弃过期异步结果，避免快速切换来源或难度时旧请求覆盖新榜。
         int request = ++loadRequest;
+        if (activeCloudCall != null) {
+            activeCloudCall.cancel();
+            activeCloudCall = null;
+        }
         GameDifficulty selected = difficulty;
-        emptyState.setText(R.string.ranking_loading);
         if (clearRows) {
             adapter.replace(List.of());
         }
-        // 在后台查库，再回到主线程更新列表和空状态提示。
+        if (showCloud) {
+            loadCloudRanks(request, selected, allowPermissionPrompt);
+        } else {
+            loadLocalRanks(request, selected);
+        }
+    }
+
+    private void loadLocalRanks(int request, GameDifficulty selected) {
+        emptyState.setText(R.string.ranking_loading);
         ScoreStorage.run(this, dao -> dao.findByDifficulty(selected))
                 .whenCompleteAsync((records, failure) -> {
-                    if (isFinishing() || isDestroyed() || request != loadRequest) {
+                    if (isFinishing() || isDestroyed() || request != loadRequest || showCloud) {
                         return;
                     }
                     if (failure != null) {
-                        Log.e(TAG, "Could not load ranking", failure);
+                        Log.e(TAG, "Could not load local ranking", failure);
                         emptyState.setText(R.string.ranking_load_failed);
                         adapter.replace(List.of());
                         return;
@@ -132,8 +247,141 @@ public class ScoreBoardActivity extends Activity {
                 }, getMainExecutor());
     }
 
+    private void loadCloudRanks(int request, GameDifficulty selected, boolean allowPermissionPrompt) {
+        String host = serverConfig.getHost();
+        if (!lanPermission.hasPermissionForHost(host)) {
+            if (!allowPermissionPrompt) {
+                emptyState.setText(R.string.lan_permission_denied);
+                adapter.replace(List.of());
+                return;
+            }
+            emptyState.setText(R.string.lan_permission_requesting);
+            lanPermission.runWithPermission(host,
+                    () -> executeCloudRankFetch(request, selected),
+                    () -> {
+                        if (isFinishing() || isDestroyed() || request != loadRequest || !showCloud) {
+                            return;
+                        }
+                        emptyState.setText(R.string.lan_permission_denied);
+                        adapter.replace(List.of());
+                    });
+            return;
+        }
+        executeCloudRankFetch(request, selected);
+    }
+
+    private void executeCloudRankFetch(int request, GameDifficulty selected) {
+        if (isFinishing() || isDestroyed() || request != loadRequest || !showCloud) {
+            return;
+        }
+        emptyState.setText(R.string.ranking_cloud_loading);
+        activeCloudCall = CloudRankClient.fetchRanks(
+                serverConfig.getHttpBaseUrl(),
+                selected,
+                getMainExecutor(),
+                new CloudRankClient.ResultCallback<>() {
+                    @Override
+                    public void onSuccess(List<ScoreRecord> records) {
+                        if (isFinishing() || isDestroyed() || request != loadRequest || !showCloud) {
+                            return;
+                        }
+                        emptyState.setText(R.string.ranking_cloud_empty);
+                        adapter.replace(records);
+                    }
+
+                    @Override
+                    public void onFailure(String errorMessage) {
+                        if (isFinishing() || isDestroyed() || request != loadRequest || !showCloud) {
+                            return;
+                        }
+                        Log.w(TAG, "Could not load cloud ranking: " + errorMessage);
+                        emptyState.setText(getString(R.string.ranking_cloud_load_failed, errorMessage));
+                        adapter.replace(List.of());
+                    }
+                });
+    }
+
+    /** 读取本地 SQLite 全部成绩，按每批 100 条自动分片幂等同步至云端服务器。 */
+    private void syncLocalScoresToCloud() {
+        if (activeSyncTask != null) {
+            return;
+        }
+        String host = serverConfig.getHost();
+        if (!lanPermission.hasPermissionForHost(host)) {
+            Toast.makeText(this, R.string.lan_permission_requesting, Toast.LENGTH_SHORT).show();
+            lanPermission.runWithPermission(host,
+                    this::startLocalExportAndSync,
+                    () -> {
+                        if (!isFinishing() && !isDestroyed()) {
+                            Toast.makeText(this, R.string.lan_permission_denied, Toast.LENGTH_LONG).show();
+                        }
+                    });
+            return;
+        }
+        startLocalExportAndSync();
+    }
+
+    private void startLocalExportAndSync() {
+        if (isFinishing() || isDestroyed() || activeSyncTask != null) {
+            return;
+        }
+        syncCloudButton.setEnabled(false);
+        Toast.makeText(this, R.string.ranking_syncing, Toast.LENGTH_SHORT).show();
+        String clientId = serverConfig.getOrCreateClientId();
+        ScoreStorage.exportForCloudSync(this, clientId).whenCompleteAsync((items, failure) -> {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+            if (failure != null) {
+                syncCloudButton.setEnabled(true);
+                Toast.makeText(this, R.string.ranking_load_failed, Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (items == null || items.isEmpty()) {
+                syncCloudButton.setEnabled(true);
+                Toast.makeText(this, R.string.ranking_sync_empty, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            uploadSyncBatch(items);
+        }, getMainExecutor());
+    }
+
+    private void uploadSyncBatch(List<CloudRankItem> items) {
+        activeSyncTask = CloudRankClient.syncBatch(
+                serverConfig.getHttpBaseUrl(),
+                items,
+                getMainExecutor(),
+                new CloudRankClient.ResultCallback<>() {
+                    @Override
+                    public void onSuccess(CloudRankClient.SyncResult result) {
+                        activeSyncTask = null;
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
+                        syncCloudButton.setEnabled(true);
+                        Toast.makeText(ScoreBoardActivity.this,
+                                getString(R.string.ranking_sync_success, result.synced(), result.skipped()),
+                                Toast.LENGTH_LONG).show();
+                        if (showCloud) {
+                            reload(false, false);
+                        }
+                    }
+
+                    @Override
+                    public void onFailure(String errorMessage) {
+                        activeSyncTask = null;
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
+                        syncCloudButton.setEnabled(true);
+                        Toast.makeText(ScoreBoardActivity.this,
+                                getString(R.string.ranking_sync_failed, errorMessage),
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+    }
+
     private void showAddDialog() {
-        // 新记录写入弹窗打开时的榜单。
         GameDifficulty selected = difficulty;
         activeDialog = new AlertDialog.Builder(this)
                 .setTitle(getString(R.string.ranking_add_title, selected.getDisplayName()))
@@ -143,7 +391,10 @@ public class ScoreBoardActivity extends Activity {
                 .show();
         AlertDialog dialog = activeDialog;
         ScoreEntry entry = new ScoreEntry(dialog, true);
-        // 接管保存按钮，输入有误时保留弹窗供修改。
+        String lastName = serverConfig.getLastPlayerName();
+        if (!lastName.isEmpty()) {
+            entry.name.setText(lastName);
+        }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             String name = entry.readName();
             if (name == null) {
@@ -153,6 +404,7 @@ public class ScoreBoardActivity extends Activity {
             if (score == null) {
                 return;
             }
+            serverConfig.saveLastPlayerName(name);
             long addedAt = System.currentTimeMillis();
             completeMutation(dialog, ScoreStorage.run(this, dao -> {
                 dao.add(selected, name, score, addedAt);
@@ -162,7 +414,6 @@ public class ScoreBoardActivity extends Activity {
     }
 
     private void confirmDelete(ScoreRecord record) {
-        // 确认后用记录 ID 和当前难度删除指定成绩。
         GameDifficulty selected = difficulty;
         activeDialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.ranking_delete_title)
@@ -179,7 +430,6 @@ public class ScoreBoardActivity extends Activity {
 
     private void completeMutation(AlertDialog dialog, CompletableFuture<?> operation,
                                   int failureMessage) {
-        // 保存或删除期间禁用按钮，避免同一次操作被重复提交。
         setMutationPending(dialog, true);
         operation.whenCompleteAsync((result, failure) -> {
             if (isFinishing() || isDestroyed()) {
@@ -191,9 +441,8 @@ public class ScoreBoardActivity extends Activity {
                 Toast.makeText(this, failureMessage, Toast.LENGTH_LONG).show();
                 return;
             }
-            // 操作成功后以数据库中的最新成绩刷新榜单。
             dialog.dismiss();
-            reload(false);
+            reload(false, false);
         }, getMainExecutor());
     }
 

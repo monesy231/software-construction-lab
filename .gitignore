@@ -1,4 +1,9 @@
 .gradle/
+server/.gradle/
+server/data/
+*.db
+*.db-shm
+*.db-wal
 .idea/
 **/build/
 local.properties

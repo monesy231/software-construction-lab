@@ -1,0 +1,51 @@
+plugins {
+    id 'application'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+application {
+    mainClass = 'edu.hitsz.server.AircraftWarServerMain'
+}
+
+dependencies {
+    implementation 'com.google.code.gson:gson:2.11.0'
+    implementation 'org.xerial:sqlite-jdbc:3.47.1.0'
+    testImplementation 'junit:junit:4.13.2'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('run', JavaExec) {
+    standardInput = System.in
+}
+
+tasks.named('jar', Jar) {
+    manifest {
+        attributes 'Main-Class': 'edu.hitsz.server.AircraftWarServerMain'
+    }
+}
+
+// 打包包含 Gson 与 SQLite JDBC 的独立可执行 JAR，便于本地或云服务器直接 java -jar 运行。
+tasks.register('fatJar', Jar) {
+    group = 'build'
+    description = 'Builds an executable fat JAR for the AircraftWar server.'
+    archiveBaseName = 'aircraft-war-server'
+    archiveClassifier = 'all'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    manifest {
+        attributes 'Main-Class': 'edu.hitsz.server.AircraftWarServerMain'
+    }
+    from sourceSets.main.output
+    dependsOn configurations.runtimeClasspath
+    from({
+        configurations.runtimeClasspath.filter { it.name.endsWith('.jar') }.collect { zipTree(it) }
+    }) {
+        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+    }
+}

@@ -101,6 +101,26 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
     private int lastHeight = 0;
     private int safeInsetLeft = 0;
     private int safeInsetTop = 0;
+    private int safeInsetRight = 0;
+
+    // 双人实时得分对战模式状态（单机模式下保持 battleMode = false，零额外开销）。
+    public interface StateSyncListener {
+        void onStateChanged(int score, int hp);
+    }
+
+    private volatile boolean battleMode = false;
+    private volatile String opponentName = "";
+    private volatile int opponentScore = 0;
+    private volatile int opponentHp = 250;
+    private volatile boolean opponentAlive = true;
+    private volatile boolean opponentDisconnected = false;
+    private volatile String battleOverlayTitle = null;
+    private volatile String battleOverlaySubtitle = null;
+    private volatile StateSyncListener stateSyncListener = null;
+    private int lastReportedScore = Integer.MIN_VALUE;
+    private int lastReportedHp = Integer.MIN_VALUE;
+    private long lastStateSyncTimeMs = 0L;
+    private static final long BATTLE_HEARTBEAT_INTERVAL_MS = 500L;
 
     private SurfaceHolder surfaceHolder;
     private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -183,6 +203,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
                     WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             safeInsetLeft = safeInsets.left;
             safeInsetTop = safeInsets.top;
+            safeInsetRight = safeInsets.right;
         }
 
         int halfW = heroAircraft.getWidth() / 2;
@@ -246,6 +267,47 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
         stopLoop();
     }
 
+    /** 启用双人实时对战模式：在画布右上角实时渲染对手得分与血量，并回传本方得分/血量变化。 */
+    public void enableBattleMode(String opponentName, StateSyncListener syncListener) {
+        this.battleMode = true;
+        this.opponentName = opponentName == null ? "对手" : opponentName;
+        this.stateSyncListener = syncListener;
+        this.lastReportedScore = Integer.MIN_VALUE;
+        this.lastReportedHp = Integer.MIN_VALUE;
+        this.lastStateSyncTimeMs = 0L;
+    }
+
+    /** 主线程或网络回调更新对手实时得分与存活状态。 */
+    public void updateOpponentState(String opponentName, int score, int hp,
+                                    boolean alive, boolean disconnected) {
+        if (opponentName != null && !opponentName.isBlank()) {
+            this.opponentName = opponentName;
+        }
+        this.opponentScore = Math.max(0, score);
+        this.opponentHp = Math.max(0, hp);
+        this.opponentAlive = alive;
+        this.opponentDisconnected = disconnected;
+        redrawCanvasIfOver();
+    }
+
+    /** 收到服务端最终裁决后更新画布终局遮罩文字。 */
+    public void setBattleFinalOverlay(String title, String subtitle) {
+        this.battleOverlayTitle = title;
+        this.battleOverlaySubtitle = subtitle;
+        redrawCanvasIfOver();
+    }
+
+    public int getCurrentScore() {
+        return score;
+    }
+
+    /** 本方已阵亡停止循环后，若对手分数仍继续变化，单独重绘一帧以实时刷新对手 HUD。 */
+    public void redrawCanvasIfOver() {
+        if (gameOverHandled && surfaceReady && surfaceHolder != null) {
+            draw();
+        }
+    }
+
     private void startLoopIfReady() {
         if (gameOverHandled) {
             // 已结束的对局只恢复结算画面，不重开游戏线程。
@@ -301,6 +363,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
                 increaseDifficultyIfNeeded();
                 postProcessAction();
                 checkResultAction();
+                syncBattleStateIfNeeded();
             }
             draw();
             if (gameOverHandled) {
@@ -530,6 +593,26 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
         }
     }
 
+    private void syncBattleStateIfNeeded() {
+        if (!battleMode || gameOverHandled) {
+            return;
+        }
+        StateSyncListener listener = this.stateSyncListener;
+        if (listener == null) {
+            return;
+        }
+        int currentHp = heroAircraft.getHp();
+        long now = System.currentTimeMillis();
+        // 分数或血量变化时立即同步，其余情况约每 500ms 同步一次心跳状态。
+        if (score != lastReportedScore || currentHp != lastReportedHp
+                || now - lastStateSyncTimeMs >= BATTLE_HEARTBEAT_INTERVAL_MS) {
+            lastReportedScore = score;
+            lastReportedHp = currentHp;
+            lastStateSyncTimeMs = now;
+            listener.onStateChanged(score, currentHp);
+        }
+    }
+
     protected void draw() {
         SurfaceHolder holder = surfaceHolder;
         synchronized (holder) {
@@ -599,31 +682,75 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
 
     private void paintScoreAndLife(Canvas g) {
         int minDim = Math.min(Main.WINDOW_WIDTH, Main.WINDOW_HEIGHT);
-        float textSize = Math.max(36f, minDim * 0.05f);
+        float textSize = battleMode
+                ? Math.max(30f, minDim * 0.042f)
+                : Math.max(36f, minDim * 0.05f);
         float x = Math.max(24f, safeInsetLeft + 24f);
-        float y = Math.max(safeInsetTop + textSize + 12f, Main.WINDOW_HEIGHT * 0.06f);
+        float topY = Math.max(safeInsetTop + textSize + 12f, Main.WINDOW_HEIGHT * 0.06f);
+        float y = topY;
         mPaint.setColor(Color.RED);
         mPaint.setTypeface(Typeface.DEFAULT_BOLD);
         mPaint.setTextSize(textSize);
         mPaint.setTextAlign(Paint.Align.LEFT);
-        g.drawText("MODE: " + difficulty.getDisplayName(), x, y, mPaint);
+        String modeLabel = battleMode
+                ? difficulty.getDisplayName() + "(对战)"
+                : difficulty.getDisplayName();
+        g.drawText("MODE: " + modeLabel, x, y, mPaint);
         y += textSize * 1.25f;
         g.drawText("SCORE: " + this.score, x, y, mPaint);
         y += textSize * 1.25f;
         g.drawText("LIFE: " + this.heroAircraft.getHp(), x, y, mPaint);
+
+        if (battleMode) {
+            float rightX = Main.WINDOW_WIDTH - Math.max(24f, safeInsetRight + 24f);
+            float ry = topY;
+            mPaint.setTextAlign(Paint.Align.RIGHT);
+            mPaint.setColor(Color.rgb(120, 230, 255));
+            g.drawText("对手: " + shortenName(opponentName), rightX, ry, mPaint);
+            ry += textSize * 1.25f;
+            mPaint.setColor(Color.rgb(255, 224, 112));
+            g.drawText("对手得分: " + opponentScore, rightX, ry, mPaint);
+            ry += textSize * 1.25f;
+            if (opponentAlive) {
+                mPaint.setColor(Color.rgb(120, 230, 255));
+                g.drawText("对手生命: " + opponentHp, rightX, ry, mPaint);
+            } else {
+                mPaint.setColor(Color.rgb(255, 160, 96));
+                g.drawText(opponentDisconnected ? "对手已离线" : "对手已阵亡", rightX, ry, mPaint);
+            }
+            mPaint.setTextAlign(Paint.Align.LEFT);
+        }
+    }
+
+    private static String shortenName(String name) {
+        if (name == null || name.isBlank()) {
+            return "对手";
+        }
+        return name.length() > 8 ? name.substring(0, 7) + "…" : name;
     }
 
     private void paintGameOver(Canvas g) {
         int minDim = Math.min(Main.WINDOW_WIDTH, Main.WINDOW_HEIGHT);
         mPaint.setColor(Color.argb(180, 0, 0, 0));
-        g.drawRect(0, Main.WINDOW_HEIGHT * 0.4f, Main.WINDOW_WIDTH, Main.WINDOW_HEIGHT * 0.6f, mPaint);
+        g.drawRect(0, Main.WINDOW_HEIGHT * 0.39f, Main.WINDOW_WIDTH, Main.WINDOW_HEIGHT * 0.61f, mPaint);
         mPaint.setColor(Color.WHITE);
         mPaint.setTypeface(Typeface.DEFAULT_BOLD);
         mPaint.setTextAlign(Paint.Align.CENTER);
-        mPaint.setTextSize(Math.max(48f, minDim * 0.08f));
-        g.drawText("GAME OVER", Main.WINDOW_WIDTH / 2f, Main.WINDOW_HEIGHT * 0.48f, mPaint);
-        mPaint.setTextSize(Math.max(36f, minDim * 0.055f));
-        g.drawText("SCORE: " + this.score, Main.WINDOW_WIDTH / 2f, Main.WINDOW_HEIGHT * 0.55f, mPaint);
+        if (battleMode) {
+            String title = battleOverlayTitle != null ? battleOverlayTitle : "已阵亡 · 等待对手结束";
+            String subtitle = battleOverlaySubtitle != null
+                    ? battleOverlaySubtitle
+                    : "我方: " + this.score + "  |  对手: " + opponentScore;
+            mPaint.setTextSize(Math.max(40f, minDim * 0.065f));
+            g.drawText(title, Main.WINDOW_WIDTH / 2f, Main.WINDOW_HEIGHT * 0.48f, mPaint);
+            mPaint.setTextSize(Math.max(32f, minDim * 0.048f));
+            g.drawText(subtitle, Main.WINDOW_WIDTH / 2f, Main.WINDOW_HEIGHT * 0.55f, mPaint);
+        } else {
+            mPaint.setTextSize(Math.max(48f, minDim * 0.08f));
+            g.drawText("GAME OVER", Main.WINDOW_WIDTH / 2f, Main.WINDOW_HEIGHT * 0.48f, mPaint);
+            mPaint.setTextSize(Math.max(36f, minDim * 0.055f));
+            g.drawText("SCORE: " + this.score, Main.WINDOW_WIDTH / 2f, Main.WINDOW_HEIGHT * 0.55f, mPaint);
+        }
         mPaint.setTextAlign(Paint.Align.LEFT);
     }
 

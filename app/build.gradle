@@ -10,9 +10,9 @@ android {
         // minSdk 是可安装的最低版本，targetSdk 决定启用哪些系统行为。
         minSdk 30
         targetSdk 37
-        // 实验四加入本地排行榜，沿用原应用 ID 以支持覆盖安装。
-        versionCode 3
-        versionName '1.2-lab4'
+        // 实验五加入云端全服排行榜同步与双人实时对战，沿用原应用 ID 以支持覆盖安装。
+        versionCode 4
+        versionName '1.3-lab5'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     compileOptions {
@@ -30,6 +30,9 @@ android {
 }
 
 dependencies {
+    // 实验五云端排行榜按讲义与 HTTPDemo 使用 OkHttp + Gson。
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'com.google.code.gson:gson:2.11.0'
     testImplementation 'junit:junit:4.13.2'
 }
 

@@ -24,6 +24,7 @@ final class RankAdapter extends BaseAdapter {
     private final java.text.DateFormat timeFormat;
     private final NumberFormat numberFormat;
     private List<ScoreRecord> records = List.of();
+    private boolean deleteVisible = true;
 
     RankAdapter(Context context, Consumer<ScoreRecord> deleteAction) {
         inflater = LayoutInflater.from(context);
@@ -33,6 +34,13 @@ final class RankAdapter extends BaseAdapter {
         timeFormat = DateFormat.getTimeFormat(context);
         numberFormat = NumberFormat.getIntegerInstance();
         numberFormat.setGroupingUsed(false);
+    }
+
+    void setDeleteVisible(boolean visible) {
+        if (this.deleteVisible != visible) {
+            this.deleteVisible = visible;
+            notifyDataSetChanged();
+        }
     }
 
     void replace(List<ScoreRecord> records) {
@@ -84,10 +92,15 @@ final class RankAdapter extends BaseAdapter {
                 position == 0 ? R.color.rank_top_background : R.color.rank_background));
         row.place.setTextColor(context.getColor(
                 position == 0 ? R.color.rank_top_text : R.color.rank_text));
-        // 让读屏播报删除目标，点击时传回这一行绑定的成绩。
-        row.delete.setContentDescription(context.getString(
-                R.string.ranking_delete_label, rank, record.playerName()));
-        row.delete.setOnClickListener(view -> deleteAction.accept(record));
+        // 本地榜显示删除按钮，云端全服榜隐藏删除按钮。
+        row.delete.setVisibility(deleteVisible ? View.VISIBLE : View.GONE);
+        if (deleteVisible) {
+            row.delete.setContentDescription(context.getString(
+                    R.string.ranking_delete_label, rank, record.playerName()));
+            row.delete.setOnClickListener(view -> deleteAction.accept(record));
+        } else {
+            row.delete.setOnClickListener(null);
+        }
         return convertView;
     }
 

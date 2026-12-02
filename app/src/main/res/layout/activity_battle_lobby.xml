@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/battle_lobby_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/menu_background"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityHeading="true"
+            android:text="@string/battle_lobby_title"
+            android:textColor="@color/rank_text"
+            android:textSize="28sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/battle_lobby_subtitle"
+            android:textColor="@color/rank_muted"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/menu_panel"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <!-- 服务器地址行，支持快捷弹窗切换模拟器 / 局域网 / 云端地址。 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/battle_server_endpoint"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:textColor="@color/rank_top_text"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/battle_edit_server"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/server_edit_short"
+                    android:textColor="#87CBFF"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/battle_player_name"
+                android:textColor="@color/rank_muted"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/battle_player_name_input"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/battle_player_name_hint"
+                android:importantForAutofill="no"
+                android:inputType="textPersonName|textCapWords"
+                android:maxLength="24"
+                android:singleLine="true"
+                android:textColor="@color/rank_text"
+                android:textColorHint="@color/rank_muted" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/battle_difficulty_label"
+                android:textColor="@color/rank_muted"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <RadioGroup
+                android:id="@+id/battle_difficulty_group"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <RadioButton
+                    android:id="@+id/battle_difficulty_easy"
+                    style="@style/RankDifficulty"
+                    android:text="@string/ranking_easy" />
+
+                <RadioButton
+                    android:id="@+id/battle_difficulty_normal"
+                    style="@style/RankDifficulty"
+                    android:text="@string/ranking_normal" />
+
+                <RadioButton
+                    android:id="@+id/battle_difficulty_hard"
+                    style="@style/RankDifficulty"
+                    android:text="@string/ranking_hard" />
+            </RadioGroup>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="@string/battle_room_label"
+                android:textColor="@color/rank_muted"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/battle_room_input"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/battle_room_hint"
+                android:importantForAutofill="no"
+                android:inputType="textVisiblePassword"
+                android:maxLength="16"
+                android:singleLine="true"
+                android:textColor="@color/rank_text"
+                android:textColorHint="@color/rank_muted" />
+
+            <!-- 实时匹配状态显示框。 -->
+            <TextView
+                android:id="@+id/battle_status_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:accessibilityLiveRegion="polite"
+                android:background="@color/rank_background"
+                android:padding="12dp"
+                android:text="@string/battle_status_idle"
+                android:textColor="@color/rank_text"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/battle_match_button"
+                style="@style/DifficultyButton"
+                android:layout_marginTop="16dp"
+                android:text="@string/battle_start_match" />
+
+            <Button
+                android:id="@+id/battle_back_button"
+                style="@style/DifficultyButton"
+                android:layout_marginTop="10dp"
+                android:text="@string/battle_back" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>
