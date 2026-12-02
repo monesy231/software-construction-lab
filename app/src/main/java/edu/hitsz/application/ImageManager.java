@@ -23,7 +23,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 统一加载 Android 图片资源，并按飞行物类型查找对应贴图。
+ * 统一解码并缓存 Android Bitmap 贴图：由 Game 构造与 surfaceChanged() 驱动初始化和背景缩放，
+ * 供 AbstractFlyingObject.getImage() 按类名反查贴图。
  */
 public class ImageManager {
 
@@ -48,7 +49,7 @@ public class ImageManager {
     public static Bitmap FREEZE_SUPPLY_IMAGE;
 
     public static synchronized void initImage(Context context, GameDifficulty difficulty) {
-        // 持有 ApplicationContext，避免静态缓存间接引用 Activity 引发内存泄漏。
+        // 使用 BitmapFactory 解码资源，持有 ApplicationContext 避免静态缓存泄漏 Activity。
         Context appContext = context.getApplicationContext();
         if (!initialized) {
             // 所有难度共用这些贴图，首次进入游戏时解码一次。
@@ -68,7 +69,7 @@ public class ImageManager {
             BOMB_SUPPLY_IMAGE = BitmapFactory.decodeResource(appContext.getResources(), R.drawable.prop_bomb);
             FREEZE_SUPPLY_IMAGE = BitmapFactory.decodeResource(appContext.getResources(), R.drawable.prop_freeze);
 
-            // 飞行物按自己的类名获取贴图，不需要了解 Android 资源 ID。
+            // 飞行物按类名索引贴图，保持模型层与 Android 资源 ID 解耦。
             CLASSNAME_IMAGE_MAP.put(HeroAircraft.class.getName(), HERO_IMAGE);
             CLASSNAME_IMAGE_MAP.put(MobEnemy.class.getName(), MOB_ENEMY_IMAGE);
             CLASSNAME_IMAGE_MAP.put(EliteEnemy.class.getName(), ELITE_ENEMY_IMAGE);
@@ -113,7 +114,7 @@ public class ImageManager {
                 && BACKGROUND_IMAGE.getHeight() == height) {
             return;
         }
-        // 每次从原图缩放，避免窗口反复变化后画质下降。
+        // 始终基于原图 rawBackgroundImage 缩放，避免窗口反复变化导致画质劣化。
         BACKGROUND_IMAGE = Bitmap.createScaledBitmap(rawBackgroundImage, width, height, true);
     }
 

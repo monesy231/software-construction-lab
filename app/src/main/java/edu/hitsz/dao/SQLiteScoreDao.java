@@ -23,7 +23,7 @@ import java.util.Objects;
 import edu.hitsz.application.GameDifficulty;
 import edu.hitsz.score.ScoreRecord;
 
-/** 用 SQLite 新增、查询和删除本地排行榜成绩。 */
+/** ScoreDao 的 SQLite 实现：经 RankDbHelper 管理 rank.db，由 ScoreStorage 后台线程统一调用。 */
 public final class SQLiteScoreDao implements ScoreDao, AutoCloseable {
     private final RankDbHelper helper;
 
@@ -40,7 +40,7 @@ public final class SQLiteScoreDao implements ScoreDao, AutoCloseable {
         values.put(SCORE, score);
         values.put(TIME, playedAt);
         SQLiteDatabase db = helper.getWritableDatabase();
-        // 手动添加直接插入，游戏结算用唯一局号防止重复写入。
+        // 手动添加直接插入；游戏结算带 roundId 配合 CONFLICT_IGNORE 从数据库层防重。
         if (roundId == null) {
             db.insertOrThrow(TABLE, null, values);
             return;
@@ -57,7 +57,7 @@ public final class SQLiteScoreDao implements ScoreDao, AutoCloseable {
     @Override
     public List<ScoreRecord> findByDifficulty(GameDifficulty difficulty) {
         List<ScoreRecord> scores = new ArrayList<>();
-        // 查询只取页面所需字段，读取结束后自动关闭游标。
+        // 按难度索引查榜，try-with-resources 确保 Cursor 自动关闭防泄漏。
         try (Cursor cursor = helper.getReadableDatabase().query(TABLE,
                 new String[] {ID, NAME, SCORE, TIME}, DIFFICULTY + " = ?",
                 new String[] {difficulty.name()}, null, null, ORDER_BY)) {

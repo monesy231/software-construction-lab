@@ -7,7 +7,7 @@ import edu.hitsz.strategy.ScatterShootStrategy;
 import edu.hitsz.strategy.StraightShootStrategy;
 
 /**
- * 英雄飞机（单例模式），由游戏玩家操控。
+ * 英雄飞机（单例模式）：由 Game 复用、HeroController 操控位移、FirePowerRunnable 切换 ShootStrategy 弹道。
  */
 public class HeroAircraft extends AbstractAircraft {
 
@@ -22,7 +22,7 @@ public class HeroAircraft extends AbstractAircraft {
     }
 
     public static synchronized HeroAircraft getInstance() {
-        // 游戏共用一架英雄机，首次开局时创建。
+        // 懒汉式单例 + synchronized，确保在 ImageManager.initImage() 加载贴图后再初始化，避免空指针。
         if (instance == null) {
             instance = new HeroAircraft(
                     Main.WINDOW_WIDTH / 2,

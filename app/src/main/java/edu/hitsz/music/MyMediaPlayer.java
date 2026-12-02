@@ -96,7 +96,7 @@ public class MyMediaPlayer {
         if (released) {
             return;
         }
-        // 页面暂停时两首都不播。Boss 在场时优先播放专用配乐，退场后普通配乐从原处续播。
+        // 播放状态机：暂停全停；Boss 在场优先播专用曲，退场释放后普通 BGM 从原处续播。
         boolean playBoss = !paused && bossBgmPlayer != null;
         boolean playNormal = !paused && bossBgmPlayer == null && bgmPlayer != null;
         setPlaying(bgmPlayer, playNormal);

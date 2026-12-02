@@ -4,7 +4,7 @@ import android.app.AlertDialog;
 import android.view.View;
 import android.widget.EditText;
 
-/** 供游戏结算和手动添加成绩共用的输入校验。 */
+/** 供 GameActivity 结算弹窗与 ScoreBoardActivity 手动添加弹窗复用的表单输入校验器。 */
 final class ScoreEntry {
     final EditText name;
     private final EditText score;

@@ -10,9 +10,9 @@ import java.util.function.Function;
 import edu.hitsz.dao.SQLiteScoreDao;
 import edu.hitsz.dao.ScoreDao;
 
-/** 为结算页和排行榜页提供同一个后台存储入口。 */
+/** 供 GameActivity 结算保存与 ScoreBoardActivity 查/增/删共用的后台存储入口，底层经 ScoreDao 委托给 SQLiteScoreDao。 */
 final class ScoreStorage {
-    // 单线程按提交顺序执行读写，避免磁盘操作阻塞界面。
+    // 单线程线程池串行执行 SQLite 读写，避免磁盘 I/O 阻塞主线程及并发写锁冲突。
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(
             task -> new Thread(task, "ScoreStorage"));
     // 两个页面共用一个 DAO，只在存储线程中创建和访问。

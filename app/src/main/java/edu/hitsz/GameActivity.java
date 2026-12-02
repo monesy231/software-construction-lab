@@ -20,7 +20,7 @@ import edu.hitsz.application.HardGame;
 import edu.hitsz.application.NormalGame;
 import edu.hitsz.music.MusicManager;
 
-/** 创建选定难度的游戏场景，并在主线程显示和保存本局结算。 */
+/** 接收 MainActivity 传入的难度与音频开关，托管对应 Game 场景、MusicManager 及主线程结算并流转至 ScoreBoardActivity。 */
 public class GameActivity extends Activity {
     static final String EXTRA_DIFFICULTY = "edu.hitsz.extra.DIFFICULTY";
     static final String EXTRA_AUDIO_ENABLED = "edu.hitsz.extra.AUDIO_ENABLED";
@@ -64,12 +64,12 @@ public class GameActivity extends Activity {
         musicManager = new MusicManager(this, audioEnabled);
         Handler resultHandler = new GameHandler(this);
         mainHandler = resultHandler;
-        // 游戏子线程发出结束消息，主线程收到后再操作结算界面。
+        // Game.checkResultAction() 在子线程回调此处，通过 obtainMessage(what, arg1=分数, obj=时间戳) 切回主线程 GameHandler。
         IntConsumer onGameOver = score -> resultHandler
                 .obtainMessage(MSG_GAME_OVER, score, 0, System.currentTimeMillis())
                 .sendToTarget();
 
-        // 三种场景共用游戏流程，分别提供各自的难度参数。
+        // 依据 Intent 难度创建 EasyGame/NormalGame/HardGame 并铺满窗口，生命周期交由下方 onResume/onPause 同步。
         game = switch (difficulty) {
             case EASY -> new EasyGame(this, musicManager, onGameOver);
             case NORMAL -> new NormalGame(this, musicManager, onGameOver);
@@ -163,7 +163,7 @@ public class GameActivity extends Activity {
         if (playerName == null) {
             return;
         }
-        // 保存时固定本局数据，后台写入后再由主线程处理结果。
+        // 固定本局快照后交由 ScoreStorage 后台单线程写入 SQLiteScoreDao，完成后回到主线程打开排行榜。
         GameDifficulty selected = difficulty;
         int score = resultScore;
         long playedAt = resultTime;
@@ -198,7 +198,7 @@ public class GameActivity extends Activity {
         resultDialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(!pending);
     }
 
-    /** 用主线程 Handler 接收子线程结算消息；static 内部类配合 WeakReference 防止内存泄漏。 */
+    /** 主线程 Handler 接收子线程结算消息；static 内部类 + WeakReference 防止持有 Activity 引发内存泄漏。 */
     private static final class GameHandler extends Handler {
         private final WeakReference<GameActivity> activityRef;
 
@@ -215,7 +215,7 @@ public class GameActivity extends Activity {
             }
             activity.resultScore = msg.arg1;
             activity.resultTime = (Long) msg.obj;
-            // 本局编号用于识别重复提交，页面重建后也会沿用。
+            // 生成本局唯一 UUID，配合数据库 round_id UNIQUE 约束防止重复入榜，重建页面后沿用。
             activity.resultRound = UUID.randomUUID().toString();
             activity.showPendingResult();
         }

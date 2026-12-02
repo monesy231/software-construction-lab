@@ -2,7 +2,7 @@ package edu.hitsz.thread;
 
 import edu.hitsz.aircraft.HeroAircraft;
 
-/** 在独立线程维持限时火力效果，游戏循环可继续运行。 */
+/** 由 FireSupply / FirePlusSupply 启动的独立计时任务，驱动 HeroAircraft 临时切换弹道并按 fireVersion 恢复直射。 */
 public class FirePowerRunnable implements Runnable {
 
     public enum FirePowerMode {

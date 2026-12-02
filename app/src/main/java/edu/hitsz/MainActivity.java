@@ -11,7 +11,7 @@ import android.widget.Switch;
 
 import edu.hitsz.application.GameDifficulty;
 
-/** 显示难度菜单，保存音频设置，并提供排行榜入口。 */
+/** 应用入口菜单：SharedPreferences 持久化音频开关，通过 Intent 启动 GameActivity 或 ScoreBoardActivity。 */
 public class MainActivity extends Activity {
     private static final String SETTINGS = "game_settings";
     private static final String AUDIO_ENABLED = "audio_enabled";

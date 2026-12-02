@@ -40,8 +40,8 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.IntConsumer;
 
 /**
- * 模板方法模式抽象基类：基于 SurfaceView 与独立渲染/逻辑线程驱动游戏主循环（约 25 FPS）。
- * EasyGame、NormalGame、HardGame 通过重写四个钩子方法定制刷怪节奏、难度递增与 Boss 生成策略。
+ * 由 GameActivity 托管的 SurfaceView 场景基类，在独立子线程中以固定步长更新逻辑并渲染（约 25 FPS）。
+ * 模板方法模式抽象父类，由 EasyGame、NormalGame、HardGame 重写四个钩子定制刷怪、升级与 Boss 规则。
  */
 public abstract class Game extends SurfaceView implements SurfaceHolder.Callback, Runnable {
 
@@ -116,7 +116,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
         this.difficulty = difficulty;
         this.musicManager = musicManager;
         this.onGameOver = onGameOver;
-        // 英雄机定位和碰撞都依赖贴图尺寸，先加载资源。
+        // 英雄机定位和碰撞均依赖贴图尺寸，先由 ImageManager 解码资源，再获取并重置 HeroAircraft 单例。
         ImageManager.initImage(context, difficulty);
 
         heroAircraft = HeroAircraft.getInstance();
@@ -131,7 +131,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        // 游戏视图挂入窗口后才注册回调，此时难度子类已完成构造。
+        // 视图挂入窗口后绑定 HeroController 触屏监听与 SurfaceHolder 回调，此时难度子类已完成构造。
         setOnTouchListener(new HeroController(heroAircraft));
         // 主线程取得 SurfaceHolder，游戏线程直接通过它绘制。
         surfaceHolder = getHolder();
@@ -155,7 +155,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
         ImageManager.initImage(getContext(), difficulty);
-        // 同一局游戏可能重建 Surface，难度参数只在开局时初始化。
+        // 同一局切后台可能重建 Surface，模板方法 initDifficultyConfig() 仅在开局首次执行。
         if (!started) {
             initDifficultyConfig();
             started = true;
@@ -164,7 +164,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
 
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-        // 停下游戏线程，避免在修改画布大小时同时更新飞行物。
+        // 先停线程，再写回 Main.WINDOW_WIDTH/HEIGHT、由 ImageManager 缩放背景并按比例换算飞行物坐标。
         stopLoop();
         int oldWidth = lastWidth;
         int oldHeight = lastHeight;
@@ -270,7 +270,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
     private void stopLoop() {
         mbLoop = false;
         if (gameThread != null) {
-            // 唤醒并等待旧线程退出，再允许重建画布或启动新线程。
+            // interrupt 唤醒休眠并 join 等待旧线程退出，防止画布销毁后继续绘制报错。
             gameThread.interrupt();
             try {
                 gameThread.join();
@@ -290,7 +290,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
         while (mbLoop) {
             long startTime = System.currentTimeMillis();
             if (!gameOverHandled) {
-                // 模板方法主流程：按固定时序更新帧计数、刷怪、射击、位移、碰撞、难度递增、清理与结算。
+                // 模板方法主流程（40ms ≈ 25 FPS）：顺序执行计时、刷怪、射击、位移、碰撞、递增难度、清理与结算。
                 gameTimeTick++;
                 spawnEnemyAction();
                 shootAction();
@@ -520,7 +520,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
 
     protected void checkResultAction() {
         if (heroAircraft.getHp() <= 0 && !gameOverHandled) {
-            // 锁定这一局结果，只向 GameActivity 发送一次最终得分。
+            // 锁定本局结果，经 MusicManager 切结束音效，再通过 onGameOver 回调通知 GameActivity 主线程弹窗。
             gameOverHandled = true;
             mbLoop = false;
             musicManager.stopAllLoopMusic();
@@ -533,7 +533,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
     protected void draw() {
         SurfaceHolder holder = surfaceHolder;
         synchronized (holder) {
-            // 取得 Surface 的画布，完成后在 finally 中提交这一帧。
+            // lockCanvas 取画布，finally 中 unlockCanvasAndPost 提交并释放画布。
             Canvas canvas = holder.lockCanvas();
             if (canvas == null) {
                 return;

@@ -12,7 +12,7 @@ import edu.hitsz.application.Main;
  */
 public abstract class AbstractFlyingObject {
 
-    // 用贴图中心表示位置，触摸线程更新，游戏线程读取。
+    // 贴图中心坐标；HeroController 触摸线程写、GameThread 读，volatile 保证跨线程可见性。
     protected volatile int locationX;
     protected volatile int locationY;
 
@@ -20,14 +20,14 @@ public abstract class AbstractFlyingObject {
     protected int speedX;
     protected int speedY;
 
-    // 临时冻结/减速效果记录原始速度、当前倍率与令牌版本，避免连续触发把0存为原速
+    // 记录原速与版本号 effectVersion，防止连续冻结/减速把 0 误存为原速或旧恢复线程提前解冻。
     private int baseSpeedX;
     private int baseSpeedY;
     private boolean speedAffected = false;
     private double effectRate = 1.0;
     private int effectVersion = 0;
 
-    //图片, null 表示未设置
+    // 飞行物对应的 Bitmap 贴图，null 表示尚未加载。
     protected Bitmap image = null;
 
     //x 轴长度，根据图片尺寸获得, -1 表示未设置

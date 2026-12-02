@@ -1,7 +1,7 @@
 package edu.hitsz.application;
 
 public class Main {
-    // Surface 尺寸可用后，Game 用真实宽高更新飞行和碰撞边界。
+    // 由 Game.surfaceChanged() 写入真实画布宽高，供 AbstractFlyingObject 与 HeroController 统一判定边界。
     public static int WINDOW_WIDTH = 512;
     public static int WINDOW_HEIGHT = 768;
 }

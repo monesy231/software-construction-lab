@@ -41,7 +41,7 @@ public class MySoundPool {
                 .setAudioAttributes(audioAttributes)
                 .setMaxStreams(MAX_STREAMS)
                 .build();
-        // 提前注册异步加载回调。样本就绪后补播一次仍在等待的关键音效。
+        // USAGE_GAME + 10 路并发预加载 res/raw 短音效；异步加载完成后补播仍在等待的关键音效。
         soundPool.setOnLoadCompleteListener((pool, sampleId, status) -> {
             if (status != 0) {
                 return;

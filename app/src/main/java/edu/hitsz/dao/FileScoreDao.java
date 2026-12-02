@@ -20,7 +20,7 @@ import java.util.Objects;
 import edu.hitsz.application.GameDifficulty;
 import edu.hitsz.score.ScoreRecord;
 
-/** 实验四文件存储阶段的实现，用 JSON 保存排行榜。 */
+/** JSON 文件版 DAO 实现：以 AtomicFile 原子写保存 rank.json，防止写入中断损坏旧文件。 */
 public final class FileScoreDao implements ScoreDao {
     // 多个 DAO 实例共用同一把锁，避免同时读写同一个文件。
     private static final Object FILE_LOCK = new Object();

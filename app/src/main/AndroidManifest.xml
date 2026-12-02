@@ -15,7 +15,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- 旋转或调整窗口时由游戏处理尺寸变化，继续当前对局。 -->
+        <!-- 声明 configChanges，旋转或分屏时不重建 Activity，交由 Game.surfaceChanged() 按比例缩放续玩。 -->
         <activity
             android:name=".GameActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"

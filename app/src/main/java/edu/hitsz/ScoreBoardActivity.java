@@ -20,7 +20,7 @@ import java.util.concurrent.CompletableFuture;
 import edu.hitsz.application.GameDifficulty;
 import edu.hitsz.score.ScoreRecord;
 
-/** 按难度显示本地排行榜，支持手动添加和删除成绩。 */
+/** 本地排行榜页面：由 MainActivity 或 GameActivity 结算后打开，经 ScoreStorage 异步读写并通过 RankAdapter 与 ScoreEntry 完成展示和增删。 */
 public class ScoreBoardActivity extends Activity {
     private static final String TAG = "ScoreBoardActivity";
     private GameDifficulty difficulty;
@@ -108,7 +108,7 @@ public class ScoreBoardActivity extends Activity {
     }
 
     private void reload(boolean clearRows) {
-        // 为每次查询编号，快速切换难度时只采用最后一次查询结果。
+        // 递增 loadRequest 丢弃过期异步结果，避免快速切难度时旧查询覆盖新榜。
         int request = ++loadRequest;
         GameDifficulty selected = difficulty;
         emptyState.setText(R.string.ranking_loading);

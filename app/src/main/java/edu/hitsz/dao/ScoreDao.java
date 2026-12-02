@@ -5,7 +5,7 @@ import java.util.List;
 import edu.hitsz.application.GameDifficulty;
 import edu.hitsz.score.ScoreRecord;
 
-/** DAO 模式数据访问接口：解耦上层界面与底层存储实现（JSON 文件或 SQLite）。 */
+/** DAO 模式数据访问接口：被 ScoreStorage 持有，解耦上层页面与底层实现（FileScoreDao / SQLiteScoreDao），数据载体为 ScoreRecord。 */
 public interface ScoreDao {
     /** 手动添加成绩，时间使用毫秒时间戳。 */
     default void add(GameDifficulty difficulty, String playerName, int score, long playedAt) {

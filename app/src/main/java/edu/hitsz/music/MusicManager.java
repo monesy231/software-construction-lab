@@ -5,8 +5,8 @@ import android.os.Handler;
 import android.os.Looper;
 
 /**
- * 外观模式：统一调度长背景音乐（MyMediaPlayer）与短战斗音效（MySoundPool），
- * 并通过主线程 Handler 串行化跨线程音频调用。
+ * 外观模式：由 GameActivity 创建和释放、供 Game 各事件调用；
+ * 内部经主线程 Handler 串行分派给 MyMediaPlayer（长配乐）与 MySoundPool（短音效）。
  */
 public class MusicManager {
 
