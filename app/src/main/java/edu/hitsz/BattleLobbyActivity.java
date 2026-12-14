@@ -19,9 +19,8 @@ import edu.hitsz.network.BattleSocketClient;
 import edu.hitsz.network.ServerConfig;
 
 /**
- * 双人实时得分对战匹配大厅：
- * 使用原生 TCP Socket（BattleSocketClient）连接独立服务端 8888 端口，
- * 支持同难度快速匹配与指定房间号配对；收到服务端 START 广播后将活动连接交接给 GameActivity 同步开局。
+ * 对战大厅通过 TCP 连接配置的服务器（默认端口 8888）。
+ * 快速匹配按难度排队，指定房间沿用房主选择的难度。
  */
 public class BattleLobbyActivity extends Activity {
     private final LanPermissionHelper lanPermission = new LanPermissionHelper(this);
@@ -50,6 +49,7 @@ public class BattleLobbyActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_battle_lobby);
 
+        // 给系统栏和屏幕缺口留出空间，避免遮挡匹配表单。
         View root = findViewById(R.id.battle_lobby_root);
         root.setOnApplyWindowInsetsListener((view, windowInsets) -> {
             Insets insets = windowInsets.getInsets(
@@ -98,6 +98,7 @@ public class BattleLobbyActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
+    /** 大厅销毁时只关闭尚未交给游戏页面的连接。 */
     @Override
     protected void onDestroy() {
         lanPermission.clear();
@@ -129,6 +130,7 @@ public class BattleLobbyActivity extends Activity {
         return GameDifficulty.NORMAL;
     }
 
+    /** 先校验昵称，访问局域网时按需申请权限，获准后再连接。 */
     private void startMatching() {
         String playerName = playerNameInput.getText().toString().trim();
         if (playerName.isEmpty() || playerName.codePoints().allMatch(
@@ -176,6 +178,7 @@ public class BattleLobbyActivity extends Activity {
                 statusText.setText(message);
             }
 
+            // 收到 START 后先交接连接再切换页面，避免漏掉对手在此期间发来的状态。
             @Override
             public void onMatchStart(String assignedRoom, GameDifficulty assignedDiff,
                                      String selfName, String opponentName) {
@@ -211,6 +214,7 @@ public class BattleLobbyActivity extends Activity {
         client.connectAndJoin(host, port, playerName, difficulty, roomId);
     }
 
+    /** 取消匹配或连接失败时，先移除监听再断开，避免重复处理断线事件。 */
     private void cancelMatching(String message) {
         if (socketClient != null) {
             socketClient.setListener(null);
@@ -221,6 +225,7 @@ public class BattleLobbyActivity extends Activity {
         statusText.setText(message);
     }
 
+    /** 等待配对时锁定昵称、难度和服务器设置，保证与已发出的请求一致。 */
     private void setMatchingState(boolean active) {
         matching = active;
         matchButton.setText(active ? R.string.battle_cancel_match : R.string.battle_start_match);

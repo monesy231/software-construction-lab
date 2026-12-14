@@ -46,6 +46,7 @@ public class BattleSocketServerTest {
         }
     }
 
+    /** 先阵亡的玩家仍能收到对手的分数变化，双方结束后各自收到结算。 */
     @Test
     public void quickMatchShouldStartForwardLiveScoresAndSettleWhenBothDie() throws IOException {
         try (TestClient p1 = new TestClient(server.getPort());
@@ -136,6 +137,7 @@ public class BattleSocketServerTest {
         }
     }
 
+    /** 同一房间采用房主难度，并拒绝第三位玩家加入。 */
     @Test
     public void namedRoomShouldUnifyDifficultyAndRejectThirdClient() throws IOException {
         try (TestClient p1 = new TestClient(server.getPort());
@@ -163,6 +165,7 @@ public class BattleSocketServerTest {
         }
     }
 
+    /** 断线方有 350 分，等待方有 200 分，等待方应立即收到 LOSE。 */
     @Test
     public void liveOpponentDisconnectWhileWaitingShouldTriggerSettlement() throws IOException {
         try (TestClient p1 = new TestClient(server.getPort());
@@ -191,6 +194,7 @@ public class BattleSocketServerTest {
         }
     }
 
+    /** 对方先离开，留下的玩家继续得分直至阵亡，结算仍标记对方离线。 */
     @Test
     public void liveOpponentLeavingFirstShouldRemainTheReasonWhenTheSurvivorDies() throws IOException {
         try (TestClient active = new TestClient(server.getPort());
@@ -220,6 +224,7 @@ public class BattleSocketServerTest {
         }
     }
 
+    /** 阵亡后离开等待页保留已上报的分数，双方按正常阵亡结算。 */
     @Test
     public void leavingAfterReportingDeathShouldStillSettleAsBothDead() throws IOException {
         try (TestClient active = new TestClient(server.getPort());

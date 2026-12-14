@@ -5,8 +5,8 @@ import android.os.Handler;
 import android.os.Looper;
 
 /**
- * 外观模式：由 GameActivity 创建和释放、供 Game 各事件调用；
- * 内部经主线程 Handler 串行分派给 MyMediaPlayer（长配乐）与 MySoundPool（短音效）。
+ * GameActivity 管理音频资源的生命周期，Game 只负责触发播放事件。
+ * 长配乐交给 MediaPlayer 循环播放，短音效交给 SoundPool 叠加播放。
  */
 public class MusicManager {
 
@@ -38,6 +38,7 @@ public class MusicManager {
         }
     }
 
+    /** 保留原游戏的曲目标识，由播放器选择对应的 Android 音频资源。 */
     public void loop(String key, String path) {
         audioHandler.post(() -> {
             if (!enabled || released || mediaPlayer == null) {
@@ -74,6 +75,7 @@ public class MusicManager {
         });
     }
 
+    /** 结算时只停配乐，让游戏结束音效继续播放。 */
     public void stopAllLoopMusic() {
         audioHandler.post(() -> {
             if (!enabled || released || mediaPlayer == null) {
@@ -83,6 +85,7 @@ public class MusicManager {
         });
     }
 
+    /** 页面暂停时一并暂停两个播放器，保留当前播放进度。 */
     public void pause() {
         audioHandler.post(() -> {
             if (!enabled || released) {

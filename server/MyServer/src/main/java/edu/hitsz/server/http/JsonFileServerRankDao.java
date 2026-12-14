@@ -16,6 +16,7 @@ import java.util.List;
  * 零原生依赖的 JSON 原子写服务端排行榜 DAO，作为 SQLite 驱动不可用时的回退实现。
  */
 public final class JsonFileServerRankDao implements ServerRankDao {
+    /** 与 SQLite 一致，依次按分数、时间和编号降序排列。 */
     private static final Comparator<CloudRankRecord> RANK_ORDER = Comparator
             .comparingInt(CloudRankRecord::getScore)
             .thenComparingLong(CloudRankRecord::getPlayedAt)
@@ -93,6 +94,7 @@ public final class JsonFileServerRankDao implements ServerRankDao {
         }
     }
 
+    /** 先写临时文件，再尝试原子替换。若替换失败且临时文件仍存在，则尝试普通移动。 */
     private void save() {
         try {
             Path parent = file.getParent();
@@ -103,7 +105,7 @@ public final class JsonFileServerRankDao implements ServerRankDao {
             Files.writeString(tmp, gson.toJson(store), StandardCharsets.UTF_8);
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
-            // 某些文件系统不支持跨挂载点 ATOMIC_MOVE，回退为普通覆盖移动。
+            // 文件系统可能不支持原子移动。
             try {
                 Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
                 if (Files.exists(tmp)) {

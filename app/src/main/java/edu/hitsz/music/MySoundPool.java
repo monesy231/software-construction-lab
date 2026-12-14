@@ -15,6 +15,7 @@ import edu.hitsz.R;
  * 封装短音效的预加载与并发播放，由 MusicManager 在主线程调用。
  */
 public class MySoundPool {
+    // 同一音效也能多次叠加。这里限制同时播放的路数，不限制音效种类。
     private static final int MAX_STREAMS = 10;
     private static final Map<String, Integer> EFFECT_RESOURCES = Map.of(
             MusicManager.BOMB_EXPLOSION_PATH, R.raw.bomb_explosion,
@@ -41,7 +42,7 @@ public class MySoundPool {
                 .setAudioAttributes(audioAttributes)
                 .setMaxStreams(MAX_STREAMS)
                 .build();
-        // USAGE_GAME + 10 路并发预加载 res/raw 短音效；异步加载完成后补播仍在等待的关键音效。
+        // load 异步解码 res/raw 中的四种音效，等加载成功再补播尚未过期的请求。
         soundPool.setOnLoadCompleteListener((pool, sampleId, status) -> {
             if (status != 0) {
                 return;
@@ -120,6 +121,7 @@ public class MySoundPool {
     }
 
     private void playLoadedSample(int sampleId, int priority) {
+        // loop 为 0 表示只播放一次，连续命中时可同时听到多个音效。
         soundPool.play(sampleId, 1.0f, 1.0f, priority, 0, 1.0f);
     }
 
@@ -134,6 +136,7 @@ public class MySoundPool {
     }
 
     private int priorityForSample(int sampleId) {
+        // 加载回调只提供样本 ID，补播时仍要保留原来的优先级。
         Integer gameOverId = soundPoolMap.get(MusicManager.GAME_OVER_PATH);
         Integer bombId = soundPoolMap.get(MusicManager.BOMB_EXPLOSION_PATH);
         if ((gameOverId != null && gameOverId == sampleId)

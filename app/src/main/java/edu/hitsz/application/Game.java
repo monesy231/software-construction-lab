@@ -64,18 +64,15 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
     protected int bossScoreThreshold = 1200;
     protected int nextBossScoreThreshold = bossScoreThreshold;
 
-    // 以下周期字段单位均为帧（tick），每帧间隔 timeInterval = 40ms
     protected double enemySpawnCycle = 30;
     protected double heroShootCycle = 22;
     protected double enemyShootCycle = 22;
 
-    // 敌机类型的累计概率上界：[0, mob) 普通，[mob, elite) 精英，[elite, elitePlus) 精锐，其余为王牌
     protected double mobProbability = 0.38;
     protected double eliteProbability = 0.64;
     protected double elitePlusProbability = 0.85;
 
     private int backGroundTop = 0;
-    // 单帧目标周期 40ms（约 25 FPS）
     protected final int timeInterval = 40;
 
     protected final GameDifficulty difficulty;
@@ -92,7 +89,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
     private int heroShootCounter = 0;
     private int enemyShootCounter = 0;
     private int gameTimeTick = 0;
-    // volatile 保证游戏线程与主线程之间的可见性，避免重复结算或无法及时退出循环
+    // 游戏线程结束本局后，主线程仍需判断是否要重绘结算画面。
     private volatile boolean gameOverHandled = false;
     private boolean backgroundMusicStarted = false;
     private boolean started = false;
@@ -103,7 +100,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
     private int safeInsetTop = 0;
     private int safeInsetRight = 0;
 
-    // 双人实时得分对战模式状态（单机模式下保持 battleMode = false，零额外开销）。
+    /** 游戏线程通过回调上报本机状态，具体的 Socket 收发交给联机模块。 */
     public interface StateSyncListener {
         void onStateChanged(int score, int hp);
     }
@@ -124,8 +121,8 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
 
     private SurfaceHolder surfaceHolder;
     private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    // 主线程发出停止信号，绘制线程在每帧开始前检查它。
     private volatile boolean mbLoop = false;
-    // Activity 已恢复且 Surface 可绘制时才启动游戏线程。
     private boolean surfaceReady = false;
     private boolean activityResumed = false;
     private Thread gameThread;
@@ -174,8 +171,8 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
 
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
+        // Surface 重建时复用已解码的贴图，不重置本局已经提升的难度。
         ImageManager.initImage(getContext(), difficulty);
-        // 同一局切后台可能重建 Surface，模板方法 initDifficultyConfig() 仅在开局首次执行。
         if (!started) {
             initDifficultyConfig();
             started = true;
@@ -184,7 +181,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
 
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-        // 先停线程，再写回 Main.WINDOW_WIDTH/HEIGHT、由 ImageManager 缩放背景并按比例换算飞行物坐标。
+        // 先停绘制线程，避免同一帧用旧坐标绘图、用新窗口尺寸判断边界。
         stopLoop();
         int oldWidth = lastWidth;
         int oldHeight = lastHeight;
@@ -251,6 +248,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
         }
     }
 
+    /** 销毁回调返回后不能再访问这个 Surface，必须先等绘制线程退出。 */
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
         surfaceReady = false;
@@ -308,6 +306,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
         }
     }
 
+    /** onResume 和 surfaceChanged 的先后顺序不固定，两者都就绪后才启动一个绘制线程。 */
     private void startLoopIfReady() {
         if (gameOverHandled) {
             // 已结束的对局只恢复结算画面，不重开游戏线程。
@@ -343,6 +342,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
             Log.i(TAG, "GameThread stopped");
         }
         if (!gameOverHandled) {
+            // 结算时已经停掉配乐，保留刚触发的游戏结束音效。
             musicManager.pause();
         }
     }
@@ -352,7 +352,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
         while (mbLoop) {
             long startTime = System.currentTimeMillis();
             if (!gameOverHandled) {
-                // 模板方法主流程（40ms ≈ 25 FPS）：顺序执行计时、刷怪、射击、位移、碰撞、递增难度、清理与结算。
+                // 在游戏线程中先更新一帧，再交给 Canvas 绘制，界面操作由 Activity 接手。
                 gameTimeTick++;
                 spawnEnemyAction();
                 shootAction();
@@ -382,16 +382,12 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
         }
     }
 
-    /** 模板方法钩子：初始化本难度的周期、血量与概率参数。 */
     protected abstract void initDifficultyConfig();
 
-    /** 模板方法钩子：按需执行随时间递增难度的逻辑。 */
     protected abstract void increaseDifficultyIfNeeded();
 
-    /** 模板方法钩子：返回当前难度是否允许召唤 Boss。 */
     protected abstract boolean canCreateBoss();
 
-    /** 模板方法钩子：Boss 生成后的后续调整（如困难模式递增下一次 Boss 血量）。 */
     protected abstract void afterBossCreated();
 
     protected void spawnEnemyAction() {
@@ -401,7 +397,6 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
         }
         enemySpawnCounter = 0;
 
-        // 达到分数门槛且场上没有 Boss 时，优先生成 Boss 并切换音乐。
         if (canCreateBoss() && score >= nextBossScoreThreshold && !hasBossEnemy()) {
             BossEnemy bossEnemy = createBossEnemy();
             enemyAircrafts.add(bossEnemy);
@@ -419,7 +414,6 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
     }
 
     protected void shootAction() {
-        // 玩家和敌机分别计时，达到各自的间隔才发射。
         heroShootCounter++;
         enemyShootCounter++;
 
@@ -468,6 +462,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
                 continue;
             }
             if (heroAircraft.crash(bullet)) {
+                // 英雄机和敌机中弹时都用 SoundPool 播放命中音效。
                 musicManager.playOnce(MusicManager.BULLET_HIT_PATH);
                 heroAircraft.decreaseHp(bullet.getPower());
                 bullet.vanish();
@@ -487,11 +482,9 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
                     enemyAircraft.decreaseHp(bullet.getPower());
                     bullet.vanish();
                     if (enemyAircraft.notValid()) {
-                        // 击落才加分，并按敌机种类判定掉落道具。
                         score += enemyAircraft.getScore();
                         supplies.addAll(createSupplies(enemyAircraft));
                     }
-                    // 单发子弹仅命中首个相交目标，避免同帧穿透多架敌机。
                     break;
                 }
             }
@@ -503,7 +496,6 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
             }
             if (enemyAircraft.crash(heroAircraft) || heroAircraft.crash(enemyAircraft)) {
                 enemyAircraft.vanish();
-                // 机体相撞判定为直接阵亡。
                 heroAircraft.decreaseHp(Integer.MAX_VALUE);
             }
         }
@@ -514,6 +506,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
             }
             if (heroAircraft.crash(supply)) {
                 supply.activate(heroAircraft);
+                // 拾取炸弹时只播放爆炸声，其他道具共用拾取音效。
                 if (supply instanceof BombSupply) {
                     score += triggerBombProp();
                     musicManager.playOnce(MusicManager.BOMB_EXPLOSION_PATH);
@@ -529,7 +522,6 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
     }
 
     private int triggerBombProp() {
-        // 把当前仍有效的目标加入本次炸弹的观察者列表。
         PropSubject bombSubject = new BombPropSubject();
         for (AbstractEnemy enemyAircraft : enemyAircrafts) {
             if (!enemyAircraft.notValid()) {
@@ -545,7 +537,6 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
     }
 
     private void triggerFreezeProp() {
-        // 广播同一次冰冻事件，各种敌机和子弹自行改变速度。
         PropSubject freezeSubject = new FreezePropSubject();
         for (AbstractEnemy enemyAircraft : enemyAircrafts) {
             if (!enemyAircraft.notValid()) {
@@ -561,7 +552,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
     }
 
     /**
-     * 后处理：延迟到帧末批量移除失效对象，避免遍历碰撞列表时并发修改集合。
+     * 后处理：删除无效子弹、敌机、道具。
      */
     protected void postProcessAction() {
         // 需在移除前检测 Boss 是否失效，以便在英雄存活时停止 Boss 专属配乐。
@@ -583,7 +574,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
 
     protected void checkResultAction() {
         if (heroAircraft.getHp() <= 0 && !gameOverHandled) {
-            // 锁定本局结果，经 MusicManager 切结束音效，再通过 onGameOver 回调通知 GameActivity 主线程弹窗。
+            // 游戏线程只回传分数，由 GameActivity 的 Handler 在主线程显示结算弹窗。
             gameOverHandled = true;
             mbLoop = false;
             musicManager.stopAllLoopMusic();
@@ -593,6 +584,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
         }
     }
 
+    /** 阵亡后由页面单独上报 DEAD 和最终分数，不再发送普通状态。 */
     private void syncBattleStateIfNeeded() {
         if (!battleMode || gameOverHandled) {
             return;
@@ -613,6 +605,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
         }
     }
 
+    /** 游戏线程的常规绘制和主线程的结算重绘共用一个 Surface，不能同时操作画布。 */
     protected void draw() {
         SurfaceHolder holder = surfaceHolder;
         synchronized (holder) {
@@ -680,6 +673,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
         }
     }
 
+    /** 对战时缩小字号，左右两侧分别显示本方和对手的实时状态。 */
     private void paintScoreAndLife(Canvas g) {
         int minDim = Math.min(Main.WINDOW_WIDTH, Main.WINDOW_HEIGHT);
         float textSize = battleMode
@@ -729,6 +723,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
         return name.length() > 8 ? name.substring(0, 7) + "…" : name;
     }
 
+    /** 联机时本方阵亡后先显示等待提示，收到服务端结算结果再显示胜负。 */
     private void paintGameOver(Canvas g) {
         int minDim = Math.min(Main.WINDOW_WIDTH, Main.WINDOW_HEIGHT);
         mPaint.setColor(Color.argb(180, 0, 0, 0));
@@ -755,7 +750,6 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
     }
 
     protected AbstractEnemy createCommonEnemyAircraft() {
-        // 用累计概率区间抽取敌机类型，区间由难度子类设置；为传入动态难度属性，此处直接实例化而未调用 factory 包。
         ThreadLocalRandom random = ThreadLocalRandom.current();
         double probability = random.nextDouble();
         if (probability < mobProbability) {
@@ -814,7 +808,6 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
     }
 
     protected boolean isDifficultyUpdateTime() {
-        // 每 10 秒（10_000 / 40 = 250 帧）触发一次难度更新。
         int updatePeriodTicks = 10_000 / timeInterval;
         return gameTimeTick > 0 && gameTimeTick % updatePeriodTicks == 0;
     }
@@ -822,7 +815,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
     protected void speedUpCurrentEnemies(int deltaY) {
         for (AbstractEnemy enemyAircraft : enemyAircrafts) {
             if (!(enemyAircraft instanceof BossEnemy) && !enemyAircraft.notValid()) {
-                // 读取未受冰冻影响的原速 getBaseSpeedY()，避免在静止状态（speedY == 0）下错误叠加。
+                // 难度提升作用于原速，临时减速结束后仍能恢复到提速后的值。
                 int speedY = enemyAircraft.getBaseSpeedY();
                 if (speedY > 0) {
                     enemyAircraft.setSpeedY(speedY + deltaY);
@@ -856,7 +849,6 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
         }
 
         if (enemyAircraft instanceof BossEnemy) {
-            // Boss 掉落三件道具，沿用王牌敌机的道具池。
             for (int i = 0; i < 3; i++) {
                 droppedSupplies.add(createRandomEliteProSupply(locationX, locationY));
             }
@@ -865,6 +857,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
     }
 
     private int randomLocationX(int objectWidth) {
+        // 分屏后窗口可能比贴图还窄，随机区间的上界至少要比下界大 1。
         int minX = objectWidth / 2;
         int maxX = Math.max(minX + 1, Main.WINDOW_WIDTH - objectWidth / 2);
         return ThreadLocalRandom.current().nextInt(minX, maxX);

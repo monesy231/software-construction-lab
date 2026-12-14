@@ -29,6 +29,7 @@ public final class BattleMessage {
     public String reason;
     public String message;
 
+    /** JOIN 的房间号留空时按难度排队，填入房间号则加入指定房间。 */
     public static BattleMessage join(String playerName, GameDifficulty difficulty, String roomId) {
         BattleMessage msg = new BattleMessage();
         msg.type = "JOIN";
@@ -47,6 +48,7 @@ public final class BattleMessage {
         return msg;
     }
 
+    /** DEAD 携带最终分数，避免结算沿用上一次 STATE 的分数。 */
     public static BattleMessage dead(int finalScore) {
         BattleMessage msg = new BattleMessage();
         msg.type = "DEAD";
@@ -56,6 +58,7 @@ public final class BattleMessage {
         return msg;
     }
 
+    /** 取消匹配和中途退出共用 LEAVE，由服务端按当前房间状态处理。 */
     public static BattleMessage leave() {
         BattleMessage msg = new BattleMessage();
         msg.type = "LEAVE";

@@ -16,6 +16,7 @@ public final class CloudRankRecord {
     private int score;
     private String difficulty;
     private long playedAt;
+    // 允许只传昵称和分数。未提供局号时，每次上传都是新记录。
     private String roundId;
 
     public CloudRankRecord() {

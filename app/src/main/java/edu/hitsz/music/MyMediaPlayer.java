@@ -30,6 +30,7 @@ public class MyMediaPlayer {
         syncPlaybackState();
     }
 
+    /** Boss 出场时保留普通配乐的播放器，退场后可从原位置续播。 */
     public void playBossBgm() {
         if (released) {
             return;
@@ -49,7 +50,6 @@ public class MyMediaPlayer {
     }
 
     public void stopBossBgm() {
-        // Boss 退场后释放专用配乐，并交给状态同步恢复普通配乐。
         if (bossBgmPlayer != null) {
             bossBgmPlayer.release();
             bossBgmPlayer = null;
@@ -84,6 +84,7 @@ public class MyMediaPlayer {
         stopAll();
     }
 
+    /** 从 res/raw 创建播放器，用 MediaPlayer 自带的循环模式重复播放。 */
     private MediaPlayer createLoopingPlayer(int resourceId) {
         MediaPlayer player = MediaPlayer.create(appContext, resourceId);
         if (player != null) {
@@ -96,7 +97,7 @@ public class MyMediaPlayer {
         if (released) {
             return;
         }
-        // 播放状态机：暂停全停；Boss 在场优先播专用曲，退场释放后普通 BGM 从原处续播。
+        // 回到前台时有 Boss 就只播 Boss 配乐，避免两首曲子同时响起。
         boolean playBoss = !paused && bossBgmPlayer != null;
         boolean playNormal = !paused && bossBgmPlayer == null && bgmPlayer != null;
         setPlaying(bgmPlayer, playNormal);

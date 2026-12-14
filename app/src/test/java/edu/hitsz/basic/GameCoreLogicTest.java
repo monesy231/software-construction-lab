@@ -73,9 +73,9 @@ public class GameCoreLogicTest {
             }
         };
 
-        // 飞机纵向判定区间为 height / 4 = 20，子弹为 5，合计数 25；|200 - 165| = 35 -> 未命中
+        // 纵向碰撞距离由飞机高度的 1/4 和子弹高度的 1/2 相加得到。相距 35 像素，超过阈值 25。
         assertFalse(plane.crash(grazingWingtip));
-        // |200 - 180| = 20 < 25 -> 命中
+        // 两者相距 20 像素，进入碰撞范围。
         assertTrue(plane.crash(directCenterHit));
     }
 

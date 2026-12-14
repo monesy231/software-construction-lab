@@ -35,10 +35,9 @@ import edu.hitsz.network.ServerConfig;
 import okhttp3.Call;
 
 /**
- * 游戏主界面：
- * - 单机模式：托管对应难度 Game、MusicManager 与主线程结算，支持本地 SQLite 存档并同步上传云端全服排行榜；
- * - 双人实时对战模式：复用 BattleSessionHolder 中的 TCP Socket 长连接，实时同步双方得分与生命状态，
- *   待双方阵亡后展示服务端裁决的最终胜负并支持一键上传成绩至云端。
+ * 游戏页面负责按难度创建 Game，并在主线程处理结算。
+ * 单机结束后可填写昵称，对战模式沿用大厅昵称并等待服务端判定胜负。
+ * 两种模式都先保存到本地 SQLite，再尝试上传到云端。
  */
 public class GameActivity extends Activity {
     static final String EXTRA_DIFFICULTY = "edu.hitsz.extra.DIFFICULTY";
@@ -108,6 +107,7 @@ public class GameActivity extends Activity {
         audioEnabled = getIntent().getBooleanExtra(EXTRA_AUDIO_ENABLED, true);
 
         if (battleMode) {
+            // 大厅已建立连接。以服务端分配的房间和难度开局，沿用同一条 Socket 连接。
             BattleSessionHolder holder = BattleSessionHolder.getInstance();
             if (!holder.hasActiveSession()) {
                 finish();
@@ -120,6 +120,7 @@ public class GameActivity extends Activity {
             opponentScore = holder.getOpponentScore();
             opponentHp = holder.getOpponentHp();
         } else {
+            // 单机页面重建时，恢复上次结算的分数、昵称草稿和保存进度。
             difficulty = GameDifficulty.fromName(getIntent().getStringExtra(EXTRA_DIFFICULTY));
             if (savedInstanceState != null && savedInstanceState.containsKey(STATE_RESULT_SCORE)) {
                 resultScore = savedInstanceState.getInt(STATE_RESULT_SCORE);
@@ -140,6 +141,7 @@ public class GameActivity extends Activity {
                 .obtainMessage(MSG_GAME_OVER, score, 0, System.currentTimeMillis())
                 .sendToTarget();
 
+        // 三种难度共用 Game 的游戏循环，各子类实现自己的难度规则。
         game = switch (difficulty) {
             case EASY -> new EasyGame(this, musicManager, onGameOver);
             case NORMAL -> new NormalGame(this, musicManager, onGameOver);
@@ -153,6 +155,7 @@ public class GameActivity extends Activity {
         setContentView(game);
     }
 
+    /** 将本方分数和生命值发给服务端，在主线程把对手状态更新到画布和等待弹窗。 */
     private void initBattleConnection() {
         BattleSessionHolder holder = BattleSessionHolder.getInstance();
         game.enableBattleMode(opponentName, (score, hp) -> holder.sendState(score, hp, true));
@@ -191,6 +194,7 @@ public class GameActivity extends Activity {
                 showOrUpdateBattleWaitingDialog();
             }
 
+            // 以服务端的 GAME_OVER 为准。忽略重复通知，首次结算时关闭等待和退出确认弹窗。
             @Override
             public void onBattleOver(BattleMessage result) {
                 if (isFinishing() || isDestroyed() || battleSettled) {
@@ -228,6 +232,7 @@ public class GameActivity extends Activity {
                 showBattleSettlementIfReady();
             }
 
+            // 连接中断后暂停本局，玩家可返回菜单或进入大厅重新匹配。
             @Override
             public void onDisconnected(String reason) {
                 if (isFinishing() || isDestroyed() || battleSettled || leavingBattle) {
@@ -244,6 +249,7 @@ public class GameActivity extends Activity {
         holder.attachListener(battleListener);
     }
 
+    /** Android 13 起通过系统返回回调处理退房，旧版本在 onKeyDown 中处理。 */
     private void registerBattleBackCallback() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             backInvokedCallback = this::handleBattleBackRequest;
@@ -262,6 +268,7 @@ public class GameActivity extends Activity {
         return super.onKeyDown(keyCode, event);
     }
 
+    /** 中途退出需确认。服务端保留已收到的分数，双方结束后按分数判定胜负。 */
     private void handleBattleBackRequest() {
         if (!battleMode || battleSettled || battleDisconnectReason != null) {
             finish();
@@ -282,6 +289,7 @@ public class GameActivity extends Activity {
                 .show();
     }
 
+    /** 回到前台时按当前状态继续游戏，或显示等待、结算、断线提示。 */
     @Override
     protected void onResume() {
         super.onResume();
@@ -302,6 +310,7 @@ public class GameActivity extends Activity {
         }
     }
 
+    /** 页面暂停时停止游戏循环，若本局尚未结束则请求暂停音频。 */
     @Override
     protected void onPause() {
         resumed = false;
@@ -309,6 +318,7 @@ public class GameActivity extends Activity {
         super.onPause();
     }
 
+    /** 保存单机结算进度。重建后继续使用同一局号，避免再次保存时重复入榜。 */
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         if (!battleMode && resultScore != null) {
@@ -330,6 +340,7 @@ public class GameActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
+    /** 页面销毁时移除未处理的消息和网络回调，关闭弹窗并释放音频资源。 */
     @Override
     protected void onDestroy() {
         lanPermission.clear();
@@ -363,6 +374,7 @@ public class GameActivity extends Activity {
         super.onDestroy();
     }
 
+    /** GameHandler 在主线程分发结算消息，单机可直接保存，对战须等待服务端结果。 */
     private void onLocalGameOver(int score, long endedAt) {
         resultScore = score;
         resultTime = endedAt;
@@ -380,6 +392,7 @@ public class GameActivity extends Activity {
         }
     }
 
+    /** 本方先阵亡时保留连接，在同一个弹窗里更新对手得分和剩余生命值。 */
     private void showOrUpdateBattleWaitingDialog() {
         if (!resumed || battleSettled || resultScore == null || isFinishing() || isDestroyed()) {
             return;
@@ -483,6 +496,7 @@ public class GameActivity extends Activity {
         return getString(R.string.battle_result_draw);
     }
 
+    /** 使用匹配时的昵称保存本方成绩，本地写入成功后再上传。 */
     private void saveAndUploadBattleResult() {
         String playerName = battleSelfName;
         GameDifficulty selected = difficulty;
@@ -536,9 +550,11 @@ public class GameActivity extends Activity {
                 .show();
         resultEntry = new ScoreEntry(resultDialog, false);
         resultEntry.name.setText(draftName);
+        // 在 show() 后替换默认按钮监听，校验失败时弹窗会保留已输入的昵称。
         resultDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> saveResult());
     }
 
+    /** 校验昵称后在后台保存成绩，再回到主线程处理结果。 */
     private void saveResult() {
         String playerName = resultEntry.readName();
         if (playerName == null) {
@@ -568,7 +584,7 @@ public class GameActivity extends Activity {
         }, getMainExecutor());
     }
 
-    /** 本地 SQLite 落库成功后异步 POST /api/ranks 同步云端；Android 17 访问局域网先检查权限，不可达或拒权时平滑降级。 */
+    /** 申请局域网权限时成绩已写入本地，拒绝授权也能查看本地榜。 */
     private void uploadToCloudAndFinish(GameDifficulty selected, String playerName, int score,
                                         long playedAt, String round,
                                         int successToastRes, int offlineToastRes) {
@@ -597,6 +613,7 @@ public class GameActivity extends Activity {
                 successToastRes, offlineToastRes);
     }
 
+    /** OkHttp 异步上传成功后打开云端榜，失败则显示已保存的本地成绩。 */
     private void performCloudUpload(GameDifficulty selected, String playerName, int score,
                                     long playedAt, String round,
                                     int successToastRes, int offlineToastRes) {
@@ -644,6 +661,7 @@ public class GameActivity extends Activity {
                 });
     }
 
+    /** 保存期间禁用输入框和按钮，防止重复提交。 */
     private void setSavePending(boolean pending) {
         resultEntry.name.setEnabled(!pending);
         resultDialog.setCancelable(!pending);

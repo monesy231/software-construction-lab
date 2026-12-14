@@ -118,6 +118,7 @@ public final class LocalNetworkPermission {
                 || !host.contains(".");
     }
 
+    /** 仅解析点分十进制地址，避免在界面线程触发 DNS 查询。 */
     private static int[] parseIpv4(String host) {
         String[] parts = host.split("\\.", -1);
         if (parts.length != 4) {

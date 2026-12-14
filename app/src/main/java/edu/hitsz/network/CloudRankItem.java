@@ -12,6 +12,7 @@ public final class CloudRankItem {
     public int score;
     public String difficulty;
     public long playedAt;
+    // 单局上传和批量补传共用同一局号，服务端据此去重。
     public String roundId;
 
     public CloudRankItem() {

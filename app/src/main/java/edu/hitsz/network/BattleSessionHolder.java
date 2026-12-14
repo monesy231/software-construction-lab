@@ -21,6 +21,7 @@ public final class BattleSessionHolder implements BattleSocketClient.Listener {
     private boolean opponentDisconnected;
     private String opponentStatusMessage;
 
+    // 切换页面时仍可能收到消息。若结算后紧接着断线，绑定新页面时优先交付结算结果。
     private BattleMessage pendingBattleOver;
     private String pendingDisconnectReason;
     private BattleSocketClient.Listener activeListener;
@@ -107,6 +108,7 @@ public final class BattleSessionHolder implements BattleSocketClient.Listener {
         }
     }
 
+    /** 只有原页面仍在接收事件时才解绑，避免旧页面销毁时移除新页面的监听器。 */
     public synchronized void detachListener(BattleSocketClient.Listener listener) {
         if (this.activeListener == listener) {
             this.activeListener = null;
@@ -125,6 +127,7 @@ public final class BattleSessionHolder implements BattleSocketClient.Listener {
         }
     }
 
+    /** 断开连接并清除待处理事件，下一局的房间和分数由 startSession 重新初始化。 */
     public synchronized void clearSession() {
         if (client != null) {
             client.setListener(null);
@@ -136,6 +139,7 @@ public final class BattleSessionHolder implements BattleSocketClient.Listener {
         pendingDisconnectReason = null;
     }
 
+    /** 持锁更新缓存，释放锁后再通知界面，避免在锁内执行页面逻辑。 */
     @Override
     public void onOpponentState(String opponentName, int opponentScore, int opponentHp,
                                 boolean opponentAlive, boolean disconnected, String message) {

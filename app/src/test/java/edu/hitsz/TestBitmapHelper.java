@@ -37,6 +37,7 @@ public final class TestBitmapHelper {
             return;
         }
         try {
+            // 游戏既按静态字段取图，也按类名查图，测试要给两处都填上占位对象。
             Constructor<Bitmap> ctor = Bitmap.class.getDeclaredConstructor();
             ctor.setAccessible(true);
             Bitmap stub = ctor.newInstance();

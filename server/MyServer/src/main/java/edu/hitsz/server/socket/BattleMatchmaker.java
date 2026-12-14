@@ -25,6 +25,7 @@ public final class BattleMatchmaker {
     private final Map<String, BattleRoom> customRoomsById = new HashMap<>();
     private final Map<PlayerSession, BattleRoom> roomBySession = new HashMap<>();
 
+    /** 已在房间或队列中的连接不能重复申请匹配。 */
     public synchronized void handleJoin(PlayerSession session, BattlePacket packet) {
         if (session.isJoined()) {
             session.sendPacket(BattlePacket.error("当前连接已在匹配或对战中"));
@@ -48,6 +49,7 @@ public final class BattleMatchmaker {
         }
     }
 
+    /** 按难度分队列，依次跳过已断开的连接。找不到对手时，当前玩家加入队尾。 */
     private void enqueueQuickMatch(PlayerSession session, String difficulty) {
         Deque<PlayerSession> queue = quickMatchQueues.computeIfAbsent(difficulty, k -> new ArrayDeque<>());
         PlayerSession waitingPeer = null;
@@ -82,6 +84,7 @@ public final class BattleMatchmaker {
         broadcastStart(room);
     }
 
+    /** 自动编号要跳过已被自定义房间占用的号码。 */
     private String nextAutoRoomId() {
         String candidate;
         do {
@@ -126,6 +129,7 @@ public final class BattleMatchmaker {
         broadcastStart(existing);
     }
 
+    /** 分别发送 START，两人收到相同的房间号和难度，各自看到对方的昵称。 */
     private void broadcastStart(BattleRoom room) {
         PlayerSession p1 = room.getPlayer1();
         PlayerSession p2 = room.getPlayer2();
@@ -140,6 +144,7 @@ public final class BattleMatchmaker {
                 p2.getSessionId(), p2.getPlayerName(), p1.getPlayerName()));
     }
 
+    /** 只接收存活玩家的 STATE，避免迟到的状态包改写阵亡时的最终分数。 */
     public synchronized void handleState(PlayerSession session, BattlePacket packet) {
         BattleRoom room = roomBySession.get(session);
         if (room == null || room.getState() != BattleRoom.State.PLAYING || !session.isAlive()) {
@@ -163,6 +168,7 @@ public final class BattleMatchmaker {
         }
     }
 
+    /** 先阵亡的玩家继续接收对手分数，等双方都结束才一起结算。 */
     public synchronized void handleDead(PlayerSession session, BattlePacket packet) {
         BattleRoom room = roomBySession.get(session);
         if (room == null || room.getState() != BattleRoom.State.PLAYING) {
@@ -196,6 +202,7 @@ public final class BattleMatchmaker {
         }
     }
 
+    /** 主动退出和意外断线共用清理流程，保留玩家最后上报的分数。 */
     public synchronized void handleDisconnect(PlayerSession session) {
         session.markDisconnected();
         // 先从快速匹配队列移除（若在排队中）。
@@ -249,6 +256,7 @@ public final class BattleMatchmaker {
         }
     }
 
+    /** 按双方得分分别生成 GAME_OVER。遇到中途断线，仍按最后上报的分数判定胜负。 */
     private void settleRoom(BattleRoom room) {
         if (!room.markFinishedIfPlaying()) {
             return;

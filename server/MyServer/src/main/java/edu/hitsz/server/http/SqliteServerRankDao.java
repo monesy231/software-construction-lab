@@ -35,6 +35,7 @@ public final class SqliteServerRankDao implements ServerRankDao {
         }
     }
 
+    /** 按难度和排名顺序建立联合索引，便于直接查询某一难度的前几名。 */
     private void initSchema() throws SQLException {
         try (Statement stmt = connection.createStatement()) {
             stmt.execute("PRAGMA journal_mode=WAL");
@@ -50,6 +51,7 @@ public final class SqliteServerRankDao implements ServerRankDao {
         }
     }
 
+    /** 有局号时先查重，数据库的 UNIQUE 约束也会拦截重复写入。 */
     @Override
     public synchronized InsertResult insert(CloudRankRecord raw) {
         CloudRankRecord record = raw.validatedCopy();
@@ -105,6 +107,7 @@ public final class SqliteServerRankDao implements ServerRankDao {
         }
     }
 
+    /** 高分优先，同分时较新的成绩在前。时间也相同时按主键降序排列。 */
     @Override
     public synchronized List<CloudRankRecord> queryByDifficultyOrderByScoreDesc(
             String difficulty, int limit) {

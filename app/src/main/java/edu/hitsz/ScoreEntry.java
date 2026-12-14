@@ -18,7 +18,7 @@ final class ScoreEntry {
 
     String readName() {
         String playerName = name.getText().toString().trim();
-        // 空名字和只含空白字符的名字都需要重新输入。
+        // trim() 不能去掉所有 Unicode 空格，还需拦截只包含全角空格等空白字符的昵称。
         if (playerName.codePoints().allMatch(
                 character -> Character.isWhitespace(character) || Character.isSpaceChar(character))) {
             name.requestFocus();

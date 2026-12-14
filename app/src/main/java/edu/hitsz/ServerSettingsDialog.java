@@ -77,6 +77,7 @@ final class ServerSettingsDialog {
         httpPortInput.addTextChangedListener(endpointWatcher);
         socketPortInput.addTextChangedListener(endpointWatcher);
 
+        // 使用表单中的地址测试连接，用户无需先保存设置。
         testButton.setOnClickListener(view -> {
             String host = readValidHost(hostInput);
             Integer httpPort = readValidPort(httpPortInput);
@@ -103,6 +104,7 @@ final class ServerSettingsDialog {
             }
         });
 
+        // 恢复默认值只回填表单，点击保存后才会生效。
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
             hostInput.setText(ServerConfig.DEFAULT_HOST);
             httpPortInput.setText(String.valueOf(ServerConfig.DEFAULT_HTTP_PORT));
@@ -152,6 +154,7 @@ final class ServerSettingsDialog {
         return null;
     }
 
+    /** 并行请求 HTTP 的 /api/health 并尝试建立对战 TCP 连接，分别报告结果。 */
     private static final class ConnectionTest {
         private final Activity activity;
         private final AlertDialog dialog;
@@ -246,6 +249,7 @@ final class ServerSettingsDialog {
             }
         }
 
+        /** 总超时只标记尚未返回的检查，保留已经取得的结果。 */
         private void onTimeout() {
             String failure = activity.getString(R.string.server_test_timeout);
             setHttpStatus(failure);
@@ -253,6 +257,7 @@ final class ServerSettingsDialog {
             cancel();
         }
 
+        /** 关闭弹窗或修改地址后，取消 HTTP 请求并关闭正在连接的 Socket。 */
         void cancel() {
             cancelled = true;
             status.removeCallbacks(timeout);

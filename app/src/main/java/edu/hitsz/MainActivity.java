@@ -65,6 +65,7 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
+    /** 页面销毁时清理权限回调并关闭服务器设置弹窗，避免窗口泄漏。 */
     @Override
     protected void onDestroy() {
         lanPermission.clear();

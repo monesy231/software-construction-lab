@@ -6,7 +6,7 @@ import android.view.View;
 import edu.hitsz.aircraft.HeroAircraft;
 
 /**
- * 英雄机触屏控制：在 Game.onAttachedToWindow() 注册，监听触摸并按 Main 边界夹紧 HeroAircraft 坐标。
+ * 用 Android 触摸事件替代鼠标拖动，坐标以游戏视图左上角为原点。
  */
 final class HeroController implements View.OnTouchListener {
     private final HeroAircraft heroAircraft;

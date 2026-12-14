@@ -5,6 +5,7 @@ package edu.hitsz.aircraft;
  */
 public class MobEnemy extends AbstractEnemy {
 
+    // 父类已默认使用 NoShootStrategy，构造时无需再次设置。
     public MobEnemy(int locationX, int locationY, int speedX, int speedY, int hp) {
         super(locationX, locationY, speedX, speedY, hp);
     }

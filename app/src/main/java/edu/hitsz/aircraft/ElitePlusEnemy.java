@@ -3,7 +3,7 @@ package edu.hitsz.aircraft;
 import edu.hitsz.strategy.DoubleStraightShootStrategy;
 
 /**
- * 精锐敌机，使用威力更高的双排直射。
+ * 精锐敌机。
  */
 public class ElitePlusEnemy extends AbstractEnemy {
 

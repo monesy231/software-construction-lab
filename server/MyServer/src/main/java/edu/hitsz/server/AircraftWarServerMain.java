@@ -26,6 +26,7 @@ public final class AircraftWarServerMain {
     }
 
     public static void main(String[] args) throws IOException {
+        // 端口优先读取命令行参数，其次读取环境变量。数据目录取第三个参数，默认使用 data。
         int httpPort = parsePort(args.length > 0 ? args[0] : System.getenv("HTTP_PORT"),
                 RankHttpServer.DEFAULT_PORT);
         int socketPort = parsePort(args.length > 1 ? args[1] : System.getenv("SOCKET_PORT"),
@@ -36,6 +37,7 @@ public final class AircraftWarServerMain {
         RankHttpServer httpServer = new RankHttpServer(httpPort, rankDao);
         BattleSocketServer socketServer = new BattleSocketServer(socketPort);
 
+        // JVM 正常退出时同时关闭两项服务，释放端口和数据库连接。
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             System.out.println("\n正在关闭 AircraftWar 服务端...");
             socketServer.stop();
@@ -62,6 +64,7 @@ public final class AircraftWarServerMain {
         System.out.println("============================================================");
     }
 
+    /** 列出可供同网段真机连接的 IPv4 地址，模拟器另用 10.0.2.2 访问宿主机。 */
     private static List<String> discoverLanIps() {
         List<String> ips = new ArrayList<>();
         try {
@@ -85,6 +88,7 @@ public final class AircraftWarServerMain {
         return ips;
     }
 
+    /** 端口 0 表示由系统分配空闲端口，非法输入则使用默认值。 */
     private static int parsePort(String raw, int fallback) {
         if (raw == null || raw.isBlank()) {
             return fallback;

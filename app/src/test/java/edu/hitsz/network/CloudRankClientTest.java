@@ -215,6 +215,7 @@ public class CloudRankClientTest {
         assertEquals(250, secondRef.get().skipped());
     }
 
+    /** 已收到响应头仍可能中途断流，三个接口都要通知调用方失败。 */
     @Test
     public void interruptedResponseShouldReportFailureForFetchUploadAndHealth() throws Exception {
         truncateResponses = true;
@@ -258,6 +259,7 @@ public class CloudRankClientTest {
         assertEquals(5, syncRequestCount.get());
     }
 
+    /** 失败回调已排队但尚未执行时取消同步，旧回调也应失效。 */
     @Test
     public void cancellingSyncShouldSuppressQueuedFailure() throws InterruptedException {
         truncateSyncResponseNumber = 1;
@@ -273,6 +275,7 @@ public class CloudRankClientTest {
         assertEquals(0, probe.callbackCount.get());
     }
 
+    // 覆盖模拟器宿主机、私网地址和本地域名，并与回环及公网地址对照。
     @Test
     public void localNetworkPermissionHostClassificationShouldMatchAndroid17Rules() {
         assertTrue(LocalNetworkPermission.requiresPermissionForHost("10.0.2.2"));

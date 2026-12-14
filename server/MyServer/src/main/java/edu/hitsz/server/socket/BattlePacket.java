@@ -63,6 +63,7 @@ public final class BattlePacket {
         return p;
     }
 
+    /** 对手阵亡和离线都将生命值置零，客户端通过 disconnected 显示不同提示。 */
     public static BattlePacket opponentDead(String opponentName, int finalScore,
                                             boolean disconnected, String message) {
         BattlePacket p = new BattlePacket();
@@ -76,6 +77,7 @@ public final class BattlePacket {
         return p;
     }
 
+    /** 先阵亡的玩家收到自己的最终分数和对手的当前状态，便于继续观战。 */
     public static BattlePacket waitingOpponentFinish(int selfScore, String opponentName,
                                                      int opponentScore, int opponentHp) {
         BattlePacket p = new BattlePacket();
@@ -88,6 +90,7 @@ public final class BattlePacket {
         return p;
     }
 
+    /** 每份结算报文都以接收方为本方，result 表示该玩家的胜负。 */
     public static BattlePacket gameOver(String roomId, String difficulty,
                                         String selfName, int selfScore,
                                         String opponentName, int opponentScore,

@@ -45,6 +45,7 @@ public class BattleSocketClientTest {
         }
     }
 
+    /** 用本机 Socket 检查每行一条 JSON 的收发顺序和最终比分。 */
     @Test
     public void clientShouldExchangeJsonLinesAndReceiveSettlement() throws Exception {
         List<String> serverReceived = new ArrayList<>();
@@ -124,6 +125,7 @@ public class BattleSocketClientTest {
         assertTrue(serverReceived.get(2).contains("\"type\":\"DEAD\""));
     }
 
+    /** 切换页面时即使暂时没有监听器，新页面也应收到最新比分。 */
     @Test
     public void sessionHolderShouldReplayBufferedOpponentStateOnAttach() {
         BattleSessionHolder holder = BattleSessionHolder.getInstance();
@@ -141,6 +143,7 @@ public class BattleSocketClientTest {
         assertEquals(Integer.valueOf(420), replayedScore.get());
     }
 
+    /** 先取消再尝试连接，客户端应保持关闭且不报告意外断线。 */
     @Test
     public void disconnectBeforeConnectCompletesShouldStayClosedWithoutErrorCallback() throws InterruptedException {
         CountDownLatch disconnectedCalled = new CountDownLatch(1);

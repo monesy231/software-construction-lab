@@ -44,6 +44,7 @@ public final class RankHttpServer {
         this.dao = dao;
     }
 
+    /** 优先使用 SQLite，初始化失败时改用同一目录下的 JSON 文件。 */
     public static ServerRankDao createDefaultDao(Path dataDir) {
         try {
             return new SqliteServerRankDao(dataDir.resolve("cloud_rank.db"));
@@ -102,6 +103,7 @@ public final class RankHttpServer {
         }
     }
 
+    /** 同一路径按请求方法分流，POST 保存成绩，GET 返回榜单。 */
     private void handleRanks(HttpExchange exchange) throws IOException {
         try {
             if (handleCorsPreflight(exchange)) {
@@ -125,6 +127,7 @@ public final class RankHttpServer {
         }
     }
 
+    /** 携带已有 roundId 的请求返回原记录和 inserted=false，便于客户端安全重试。 */
     private void handlePostRank(HttpExchange exchange) throws IOException {
         String body = readBodyUtf8(exchange);
         CloudRankRecord incoming = gson.fromJson(body, CloudRankRecord.class);
@@ -145,6 +148,7 @@ public final class RankHttpServer {
         sendJson(exchange, 200, gson.toJson(response));
     }
 
+    /** 指定有效难度时只查该难度，否则返回所有难度的总榜。 */
     private void handleGetRanks(HttpExchange exchange) throws IOException {
         Map<String, String> params = parseQuery(exchange.getRequestURI().getRawQuery());
         String difficulty = params.get("difficulty");
@@ -155,6 +159,7 @@ public final class RankHttpServer {
         sendJson(exchange, 200, gson.toJson(records));
     }
 
+    /** 逐条写入并统计新增数，空记录和重复局号计入跳过数。 */
     private void handleSync(HttpExchange exchange) throws IOException {
         try {
             if (handleCorsPreflight(exchange)) {
@@ -215,6 +220,7 @@ public final class RankHttpServer {
         return false;
     }
 
+    /** 边读边检查字节数，避免把超出上限的请求体全部加载到内存。 */
     private String readBodyUtf8(HttpExchange exchange) throws IOException {
         try (InputStream is = exchange.getRequestBody();
              ByteArrayOutputStream buffer = new ByteArrayOutputStream()) {

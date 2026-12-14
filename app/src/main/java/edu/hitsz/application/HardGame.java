@@ -43,7 +43,6 @@ public class HardGame extends Game {
             return;
         }
 
-        // 困难模式还会缩短玩家和敌机的射击间隔，各有下限。
         if (enemySpawnCycle > 8) {
             enemySpawnCycle -= 2;
         }
@@ -77,7 +76,6 @@ public class HardGame extends Game {
 
     @Override
     protected void afterBossCreated() {
-        // 当前 Boss 已取用原血量，这里只提高下一架 Boss 的血量。
         bossEnemyHp += 100;
         System.out.println("困难模式：下一次 Boss 血量提升为 " + bossEnemyHp + "。");
     }

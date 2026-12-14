@@ -21,6 +21,7 @@ final class RankDbHelper extends SQLiteOpenHelper {
     static final String ORDER_BY = SCORE + " DESC, " + TIME + " DESC, " + ID + " DESC";
 
     RankDbHelper(Context context) {
+        // 用应用上下文管理私有数据库 rank.db，避免长期持有 Activity。
         super(context.getApplicationContext(), DB_NAME, null, DB_VERSION);
     }
 

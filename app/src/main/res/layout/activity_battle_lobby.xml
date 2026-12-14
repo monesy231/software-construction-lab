@@ -85,6 +85,7 @@
                 android:textColor="@color/rank_text"
                 android:textColorHint="@color/rank_muted" />
 
+            <!-- 快速匹配要求难度相同，加入指定房间时采用房主的难度。 -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -116,6 +117,7 @@
                     android:text="@string/ranking_hard" />
             </RadioGroup>
 
+            <!-- 房间号留空时快速匹配，填写时与相同房间号的玩家配对。 -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

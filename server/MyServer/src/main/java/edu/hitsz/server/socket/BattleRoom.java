@@ -1,7 +1,7 @@
 package edu.hitsz.server.socket;
 
 /**
- * 双人对战房间状态：管理双方玩家、开局广播、状态转发与权威结算裁决。
+ * 保存双方玩家和房间状态，供 BattleMatchmaker 转发消息和结算。
  */
 public final class BattleRoom {
     public enum State {
@@ -72,6 +72,7 @@ public final class BattleRoom {
         return player1 != null && player2 != null && !player1.isAlive() && !player2.isAlive();
     }
 
+    /** 记录存活时发生的断线，避免对手稍后结束时丢失断线原因。 */
     void recordLiveDisconnect() {
         playerDisconnectedWhileAlive = true;
     }
@@ -80,6 +81,7 @@ public final class BattleRoom {
         return playerDisconnectedWhileAlive ? "OPPONENT_DISCONNECTED" : "BOTH_DEAD";
     }
 
+    /** 由 BattleMatchmaker 持锁调用，只允许进行中的房间转为结束状态，防止重复结算。 */
     public boolean markFinishedIfPlaying() {
         if (state != State.PLAYING) {
             return false;

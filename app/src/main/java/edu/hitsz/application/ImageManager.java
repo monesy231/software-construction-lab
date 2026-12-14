@@ -49,7 +49,7 @@ public class ImageManager {
     public static Bitmap FREEZE_SUPPLY_IMAGE;
 
     public static synchronized void initImage(Context context, GameDifficulty difficulty) {
-        // 使用 BitmapFactory 解码资源，持有 ApplicationContext 避免静态缓存泄漏 Activity。
+        // 用应用的 Resources 解码 drawable，静态缓存只保存贴图和难度信息。
         Context appContext = context.getApplicationContext();
         if (!initialized) {
             // 所有难度共用这些贴图，首次进入游戏时解码一次。

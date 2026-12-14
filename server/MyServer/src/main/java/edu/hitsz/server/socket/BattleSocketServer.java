@@ -55,6 +55,7 @@ public final class BattleSocketServer {
         return serverSocket != null ? serverSocket.getLocalPort() : configuredPort;
     }
 
+    /** 关闭监听套接字唤醒 accept，再逐个关闭客户端连接，让阻塞的读取退出。 */
     public synchronized void stop() {
         running = false;
         if (serverSocket != null) {
@@ -95,6 +96,7 @@ public final class BattleSocketServer {
         }
     }
 
+    /** 每行读取一条 JSON 消息。收到 LEAVE、读到流末尾或读取失败时，都由 finally 清理会话。 */
     private void handleClient(PlayerSession session, Socket client) {
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8))) {

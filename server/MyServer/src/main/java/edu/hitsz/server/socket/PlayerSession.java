@@ -105,6 +105,7 @@ public final class PlayerSession {
         this.joined = joined;
     }
 
+    /** 只检查本地连接状态，对端是否已经断开还需通过读写结果判断。 */
     public boolean isSocketOpen() {
         return !disconnected && !socket.isClosed() && socket.isConnected();
     }

@@ -91,6 +91,7 @@ public final class SQLiteScoreDao implements ScoreDao, AutoCloseable {
                 long playedAt = cursor.getLong(4);
                 String roundId = cursor.getString(5);
                 if (roundId == null || roundId.isBlank()) {
+                    // 手动添加的成绩没有局号，用客户端标识和数据库主键生成固定局号，避免重复上传时多次入榜。
                     roundId = "local-" + clientId + "-" + rowId;
                 }
                 items.add(new CloudRankItem(name, score, diff, playedAt, roundId));

@@ -42,7 +42,6 @@ public class NormalGame extends Game {
             return;
         }
 
-        // 每次升级缩短刷怪间隔，保留最小间隔。
         if (enemySpawnCycle > 12) {
             enemySpawnCycle -= 2;
         }

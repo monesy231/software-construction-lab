@@ -77,6 +77,7 @@ public class ScoreBoardActivity extends Activity {
             return windowInsets;
         });
 
+        // 首次打开读取 Intent，页面重建后优先恢复用户最近选择的难度和榜单。
         serverConfig = new ServerConfig(this);
         String selected = savedInstanceState == null
                 ? getIntent().getStringExtra(GameActivity.EXTRA_DIFFICULTY)
@@ -93,6 +94,7 @@ public class ScoreBoardActivity extends Activity {
         primaryActionButton = findViewById(R.id.ranking_primary_action);
         syncCloudButton = findViewById(R.id.ranking_sync_cloud);
 
+        // ListView 没有数据时自动显示提示区，分别说明加载中、查询失败或暂无成绩。
         ListView list = findViewById(R.id.lv_rank);
         list.setEmptyView(emptyState);
         list.setAdapter(adapter);
@@ -187,6 +189,7 @@ public class ScoreBoardActivity extends Activity {
         super.onDestroy();
     }
 
+    /** 云端榜不提供删除操作。隐藏行内按钮时也收起表头占位，保持各列对齐。 */
     private void updateModeUi() {
         adapter.setDeleteVisible(!showCloud);
         deleteSpacer.setVisibility(showCloud ? View.GONE : View.VISIBLE);
@@ -198,6 +201,7 @@ public class ScoreBoardActivity extends Activity {
                 serverConfig.getHost(), serverConfig.getHttpPort()));
     }
 
+    /** 改用新服务器后立即更新地址，正在查看云端榜时重新查询。 */
     private void openServerSettings() {
         activeDialog = ServerSettingsDialog.show(this, lanPermission, () -> {
             refreshServerLabel();
@@ -236,6 +240,7 @@ public class ScoreBoardActivity extends Activity {
         }
     }
 
+    /** 在后台按难度查询 SQLite，再通过主线程更新 ListView。 */
     private void loadLocalRanks(int request, GameDifficulty selected) {
         emptyState.setText(R.string.ranking_loading);
         ScoreStorage.run(this, dao -> dao.findByDifficulty(selected))
@@ -254,6 +259,7 @@ public class ScoreBoardActivity extends Activity {
                 }, getMainExecutor());
     }
 
+    /** 切换难度时若仍缺权限，只显示提示，避免每次筛选都弹出授权框。 */
     private void loadCloudRanks(int request, GameDifficulty selected, boolean allowPermissionPrompt) {
         String host = serverConfig.getHost();
         if (!lanPermission.hasPermissionForHost(host)) {
@@ -403,6 +409,7 @@ public class ScoreBoardActivity extends Activity {
         if (!lastName.isEmpty()) {
             entry.name.setText(lastName);
         }
+        // 弹窗显示后再绑定保存按钮，校验失败时保留输入，写入成功后才关闭。
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             String name = entry.readName();
             if (name == null) {
@@ -421,6 +428,7 @@ public class ScoreBoardActivity extends Activity {
         });
     }
 
+    /** 删除前确认昵称和分数，按难度与记录 ID 删除，避免误删同名成绩。 */
     private void confirmDelete(ScoreRecord record) {
         GameDifficulty selected = difficulty;
         activeDialog = new AlertDialog.Builder(this)
@@ -436,6 +444,7 @@ public class ScoreBoardActivity extends Activity {
                         dao -> dao.delete(selected, record.id())), R.string.ranking_delete_failed));
     }
 
+    /** 新增和删除共用完成回调。成功后重新查榜，失败时保留弹窗供重试。 */
     private void completeMutation(AlertDialog dialog, CompletableFuture<?> operation,
                                   int failureMessage) {
         setMutationPending(dialog, true);

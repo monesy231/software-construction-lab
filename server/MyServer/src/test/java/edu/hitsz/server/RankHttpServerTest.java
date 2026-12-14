@@ -110,6 +110,7 @@ public class RankHttpServerTest {
         assertEquals("HardTop", hardRanks.get(0).getName());
     }
 
+    /** 同一局先单独上传、再批量补传，榜单只应保留一条记录。 */
     @Test
     public void roundIdDeduplicationAndBatchSyncShouldBeIdempotent() throws IOException {
         CloudRankRecord round = new CloudRankRecord(0, "Alice", 640, "HARD", 5000L, "round-uuid-1");
@@ -139,6 +140,7 @@ public class RankHttpServerTest {
         assertEquals("Alice", hardRanks.get(1).getName());
     }
 
+    /** 重启 HTTP 服务并重新打开同一数据库，确认旧成绩仍能查到。 */
     @Test
     public void sqlitePersistenceShouldSurviveServerRestart() throws IOException {
         post("/api/ranks", gson.toJson(new CloudRankRecord(0, "PersistPilot", 888, "NORMAL", 9000L, "p-1")));

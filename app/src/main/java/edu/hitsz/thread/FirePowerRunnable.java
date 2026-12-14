@@ -2,7 +2,6 @@ package edu.hitsz.thread;
 
 import edu.hitsz.aircraft.HeroAircraft;
 
-/** 由 FireSupply / FirePlusSupply 启动的独立计时任务，驱动 HeroAircraft 临时切换弹道并按 fireVersion 恢复直射。 */
 public class FirePowerRunnable implements Runnable {
 
     public enum FirePowerMode {
@@ -37,7 +36,6 @@ public class FirePowerRunnable implements Runnable {
             Thread.currentThread().interrupt();
         }
 
-        // 只恢复本次生效的弹道，避免旧道具提前结束刚拾取的新效果。
         heroAircraft.recoverStraightShoot(version);
     }
 }

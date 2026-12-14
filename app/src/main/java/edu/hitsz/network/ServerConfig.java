@@ -49,6 +49,7 @@ public final class ServerConfig {
         return buildHttpBaseUrl(getHost(), getHttpPort());
     }
 
+    /** 主菜单、排行榜和对战大厅共用这份配置，HTTP 和 Socket 使用独立端口。 */
     public void saveEndpoint(String host, int httpPort, int socketPort) {
         prefs.edit()
                 .putString(KEY_HOST, sanitizeHost(host))
@@ -139,6 +140,7 @@ public final class ServerConfig {
         return port >= 1 && port <= 65535;
     }
 
+    /** Socket 直接使用主机名，拼接 HTTP 地址时需用方括号区分 IPv6 地址与端口。 */
     public static String buildHttpBaseUrl(String host, int port) {
         String safeHost = sanitizeHost(host);
         int safePort = isValidPort(port) ? port : DEFAULT_HTTP_PORT;

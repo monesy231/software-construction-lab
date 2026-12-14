@@ -2,7 +2,7 @@ package edu.hitsz.application;
 
 import edu.hitsz.R;
 
-/** 把难度对应的界面名称和游戏背景集中在一起，枚举名称用于存档。 */
+/** 背景图改用 Android 的 drawable 资源 ID，页面传参和存档使用难度枚举名。 */
 public enum GameDifficulty {
     EASY("简单", R.drawable.bg),
     NORMAL("普通", R.drawable.bg2),

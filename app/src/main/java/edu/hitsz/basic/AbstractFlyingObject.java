@@ -12,7 +12,7 @@ import edu.hitsz.application.Main;
  */
 public abstract class AbstractFlyingObject {
 
-    // 贴图中心坐标；HeroController 触摸线程写、GameThread 读，volatile 保证跨线程可见性。
+    // 主线程处理触摸并更新英雄机中心坐标，游戏线程通过 volatile 读取最新值。
     protected volatile int locationX;
     protected volatile int locationY;
 
@@ -36,7 +36,7 @@ public abstract class AbstractFlyingObject {
     //y 轴长度，根据图片尺寸获得, -1 表示未设置
     protected int height = -1;
 
-    // 跨游戏线程、碰撞与恢复线程读写，volatile 保证状态变更及时可见；标记为 false 后由帧末统一清除。
+    // 游戏线程标记对象失效后，定时恢复线程也要能读到这个状态。
     protected volatile boolean isValid = true;
 
     public AbstractFlyingObject() {
@@ -57,7 +57,7 @@ public abstract class AbstractFlyingObject {
         locationX += speedX;
         locationY += speedY;
         if (speedX != 0 && (locationX <= 0 || locationX >= Main.WINDOW_WIDTH)) {
-            // 横向超出边界后反向
+            // 减速期间碰壁也要更新原速方向，避免速度恢复时再次冲向边界。
             speedX = -speedX;
             if (speedAffected) {
                 baseSpeedX = -baseSpeedX;
@@ -114,6 +114,7 @@ public abstract class AbstractFlyingObject {
         return speedY;
     }
 
+    /** 难度提升按原速计算，临时冰冻时的零速度只影响当前移动。 */
     public synchronized int getBaseSpeedY() {
         return speedAffected ? baseSpeedY : speedY;
     }
@@ -129,6 +130,7 @@ public abstract class AbstractFlyingObject {
 
     public synchronized void setSpeedY(int speedY) {
         if (speedAffected) {
+            // 更新原速后再乘当前倍率，避免提速时提前解除冰冻或减速。
             this.baseSpeedY = speedY;
             this.speedY = (int) Math.round(baseSpeedY * effectRate);
         } else {
@@ -141,6 +143,7 @@ public abstract class AbstractFlyingObject {
         setSpeedY(speedY);
     }
 
+    /** 永久冻结时让之前安排的定时恢复失效。 */
     public synchronized void freezePermanently() {
         effectVersion++;
         speedAffected = false;
@@ -196,6 +199,7 @@ public abstract class AbstractFlyingObject {
         this.isValid = true;
     }
 
+    /** 首次绘制时从 ImageManager 取出已解码的 Bitmap，后续各帧直接复用。 */
     public Bitmap getImage() {
         if (image == null) {
             image = ImageManager.get(this);
@@ -205,7 +209,7 @@ public abstract class AbstractFlyingObject {
 
     public int getWidth() {
         if (width == -1) {
-            // 首次读取后缓存尺寸，后续碰撞检测直接使用。
+            // 若未设置，则查询图片宽度并设置
             width = ImageManager.get(this).getWidth();
         }
         return width;
@@ -213,6 +217,7 @@ public abstract class AbstractFlyingObject {
 
     public int getHeight() {
         if (height == -1) {
+            // 若未设置，则查询图片高度并设置
             height = ImageManager.get(this).getHeight();
         }
         return height;

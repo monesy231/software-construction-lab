@@ -20,10 +20,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import edu.hitsz.application.GameDifficulty;
 
 /**
- * 基于原生 TCP Socket 的双人实时对战客户端（按实验五讲义与 SocketDemo 结构实现）：
- * - 子线程建连与阻塞 readLine() 接收 UTF-8 换行分帧 JSON；
- * - 独立单线程 Executor 顺序 println() 发送状态帧，不阻塞主线程或渲染线程；
- * - 所有事件回调经 callbackExecutor 切回 Android 主线程刷新 UI。
+ * 双人对战使用一条 TCP 长连接，每行传送一条 UTF-8 编码的 JSON 消息。
+ * 读取线程建连并发送 JOIN，随后阻塞等待服务端推送。
+ * 写入线程按顺序发送后续消息，游戏循环无需等待网络。
+ * 大厅传入 getMainExecutor()，让页面在主线程处理匹配和比分更新。
  */
 public final class BattleSocketClient {
     private static final int CONNECT_TIMEOUT_MS = 5000;
@@ -145,6 +145,7 @@ public final class BattleSocketClient {
         }
     }
 
+    /** 按 type 分发消息，普通阵亡和中途离线共用 OPPONENT_DEAD，通过 disconnected 区分。 */
     private void handleIncomingLine(String line) {
         String trimmed = line.trim();
         if (trimmed.isEmpty()) {
@@ -244,6 +245,7 @@ public final class BattleSocketClient {
         }
     }
 
+    /** 建连线程发送 JOIN，写线程发送后续报文，二者共用同一把写锁。 */
     private void writeLineNow(String json) {
         synchronized (writerLock) {
             if (writer != null) {
@@ -252,6 +254,7 @@ public final class BattleSocketClient {
         }
     }
 
+    /** 回调执行时再读取监听器，页面切换时已排队的消息就能交给新的监听器。 */
     private void dispatch(java.util.function.Consumer<Listener> action) {
         callbackExecutor.execute(() -> {
             Listener current = this.listener;

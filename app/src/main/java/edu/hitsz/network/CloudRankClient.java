@@ -24,17 +24,17 @@ import okhttp3.Response;
 import okhttp3.ResponseBody;
 
 /**
- * 云端全服排行榜客户端：按实验五讲义与 HTTPDemo 推荐结构，全局复用单例 OkHttpClient，
- * 通过 enqueue() 在子线程发起 GET / POST JSON 请求，Gson 解析后切回主线程 Executor 回调 UI。
+ * 用 OkHttp 的 enqueue() 异步上传成绩和查询榜单，响应由 Gson 解析。
+ * 页面传入 getMainExecutor()，让回调在主线程更新列表和提示信息。
  */
 public final class CloudRankClient {
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
     private static final Type RANK_LIST_TYPE = new TypeToken<List<CloudRankItem>>() { }.getType();
     private static final int DEFAULT_LIMIT = 50;
-    // 单次 /api/ranks/sync 分片大小：远低于服务端 200 条与 128KB 请求体上限。
+    // 默认每批上传 100 条，服务端另有限制，每批最多 200 条、请求体最多 128 KiB。
     public static final int SYNC_CHUNK_SIZE = 100;
 
-    // 全局复用同一个 OkHttpClient 实例，共享连接池与调度线程池（实验五讲义推荐）。
+    // 查询、上传和连通性测试共用连接池和调度线程。
     private static final OkHttpClient CLIENT = new OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(8, TimeUnit.SECONDS)
@@ -52,9 +52,11 @@ public final class CloudRankClient {
         void onFailure(String errorMessage);
     }
 
+    /** 重复上传同一局也可能收到 HTTP 200，通过 inserted 判断本次是否新增记录。 */
     public record UploadResult(boolean inserted, long serverId) {
     }
 
+    /** 累计各批结果，synced 统计新增记录，skipped 包含重复局号和空记录。 */
     public record SyncResult(int synced, int skipped) {
     }
 
@@ -182,7 +184,7 @@ public final class CloudRankClient {
                             }
                         }
                     } catch (JsonSyntaxException ignored) {
-                        // 服务端返回简单 {"code":200} 时按成功处理。
+                        // HTTP 已返回成功，响应体解析失败时沿用默认上传结果。
                     }
                     UploadResult result = new UploadResult(inserted, serverId);
                     callbackExecutor.execute(() -> callback.onSuccess(result));
@@ -217,6 +219,7 @@ public final class CloudRankClient {
         return task;
     }
 
+    /** 收到本批成功响应后再发送下一批，失败时停止，重试时由服务端按局号去重。 */
     private static void sendSyncChunk(SyncTask task, String url, List<CloudRankItem> allItems,
                                       int offset, int chunkSize,
                                       int accSynced, int accSkipped,

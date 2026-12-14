@@ -42,6 +42,7 @@ public final class FileScoreDao implements ScoreDao {
     private final AtomicFile file;
 
     public FileScoreDao(Context context) {
+        // 将 rank.json 放在应用私有文件目录，无需申请外部存储权限。
         file = new AtomicFile(new File(context.getApplicationContext().getFilesDir(), "rank.json"));
     }
 

@@ -34,6 +34,7 @@
             android:inputType="textUri"
             android:singleLine="true" />
 
+        <!-- 云端榜和双人对战共用主机地址，分别填写 HTTP 端口和对战 TCP 端口。 -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

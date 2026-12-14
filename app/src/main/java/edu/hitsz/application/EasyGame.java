@@ -25,7 +25,6 @@ public class EasyGame extends Game {
         enemySpawnCycle = 32;
         heroShootCycle = 20;
         enemyShootCycle = 26;
-        // 设为整数上限以禁用 Boss 生成触发条件。
         bossScoreThreshold = Integer.MAX_VALUE;
         nextBossScoreThreshold = bossScoreThreshold;
 
