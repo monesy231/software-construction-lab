@@ -143,6 +143,41 @@ public class BattleSocketClientTest {
         assertEquals(Integer.valueOf(420), replayedScore.get());
     }
 
+    /** 页面重建不能让阵亡者重新开局。最终结果到达后，也不应再弹出等待框。 */
+    @Test
+    public void reattachShouldRestoreWaitingUntilSettlementAndResetForNextRound() {
+        BattleSessionHolder holder = BattleSessionHolder.getInstance();
+        holder.startSession(null, "R1", GameDifficulty.NORMAL, "A", "B");
+        holder.sendDead(120);
+        holder.onWaitingOpponentFinish(120, "B", 140, 100);
+        holder.onOpponentState("B", 230, 50, true, false, null);
+        List<String> events = new ArrayList<>();
+        BattleSocketClient.Listener listener = new BattleSocketClient.Listener() {
+            @Override
+            public void onWaitingOpponentFinish(int score, String name, int otherScore, int hp) {
+                events.add(score + "/" + otherScore + "/" + hp);
+            }
+
+            @Override
+            public void onBattleOver(BattleMessage result) {
+                events.add(result.result);
+            }
+        };
+        holder.attachListener(listener);
+        assertEquals(List.of("120/230/50"), events);
+
+        holder.detachListener(listener);
+        BattleMessage result = new BattleMessage();
+        result.result = "LOSE";
+        holder.onBattleOver(result);
+        holder.attachListener(listener);
+        assertEquals(List.of("120/230/50", "LOSE"), events);
+
+        holder.startSession(null, "R2", GameDifficulty.NORMAL, "A", "C");
+        holder.attachListener(listener);
+        assertEquals(2, events.size());
+    }
+
     /** 先取消再尝试连接，客户端应保持关闭且不报告意外断线。 */
     @Test
     public void disconnectBeforeConnectCompletesShouldStayClosedWithoutErrorCallback() throws InterruptedException {

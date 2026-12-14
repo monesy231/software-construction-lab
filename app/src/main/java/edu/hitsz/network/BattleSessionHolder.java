@@ -24,6 +24,7 @@ public final class BattleSessionHolder implements BattleSocketClient.Listener {
     // 切换页面时仍可能收到消息。若结算后紧接着断线，绑定新页面时优先交付结算结果。
     private BattleMessage pendingBattleOver;
     private String pendingDisconnectReason;
+    private Integer waitingScore;
     private BattleSocketClient.Listener activeListener;
 
     private BattleSessionHolder() {
@@ -105,6 +106,9 @@ public final class BattleSessionHolder implements BattleSocketClient.Listener {
             listener.onBattleOver(pendingBattleOver);
         } else if (pendingDisconnectReason != null) {
             listener.onDisconnected(pendingDisconnectReason);
+        } else if (waitingScore != null) {
+            // 重新绑定时要同时恢复本方阵亡状态和对手的最新比分。
+            listener.onWaitingOpponentFinish(waitingScore, getOpponentName(), opponentScore, opponentHp);
         }
     }
 
@@ -122,6 +126,7 @@ public final class BattleSessionHolder implements BattleSocketClient.Listener {
     }
 
     public synchronized void sendDead(int finalScore) {
+        waitingScore = finalScore;
         if (client != null) {
             client.sendDead(finalScore);
         }
@@ -135,6 +140,7 @@ public final class BattleSessionHolder implements BattleSocketClient.Listener {
             client = null;
         }
         activeListener = null;
+        waitingScore = null;
         pendingBattleOver = null;
         pendingDisconnectReason = null;
     }
@@ -166,6 +172,7 @@ public final class BattleSessionHolder implements BattleSocketClient.Listener {
                                         int opponentScore, int opponentHp) {
         BattleSocketClient.Listener listener;
         synchronized (this) {
+            waitingScore = selfScore;
             if (opponentName != null && !opponentName.isBlank()) {
                 this.opponentName = opponentName;
             }

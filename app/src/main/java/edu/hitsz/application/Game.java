@@ -263,6 +263,20 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
     public void pauseGame() {
         activityResumed = false;
         stopLoop();
+        if (gameOverHandled) {
+            // 结算弹窗留在前台时可听完结束音，按 Home 则立即静音。
+            musicManager.pause();
+        }
+    }
+
+    /** 等待对手或恢复结算页时，只显示最后一帧，不再计分或发送状态。 */
+    public void showFinishedScore(int finalScore) {
+        if (!gameOverHandled) {
+            stopLoop();
+        }
+        score = finalScore;
+        gameOverHandled = true;
+        redrawCanvasIfOver();
     }
 
     /** 启用双人实时对战模式：在画布右上角实时渲染对手得分与血量，并回传本方得分/血量变化。 */
@@ -500,6 +514,10 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
             }
         }
 
+        // 致命碰撞已使英雄机失效，本帧不再拾取道具或改变结算分数。
+        if (heroAircraft.notValid()) {
+            return;
+        }
         for (AbstractSupply supply : supplies) {
             if (supply.notValid()) {
                 continue;
@@ -693,7 +711,7 @@ public abstract class Game extends SurfaceView implements SurfaceHolder.Callback
         y += textSize * 1.25f;
         g.drawText("SCORE: " + this.score, x, y, mPaint);
         y += textSize * 1.25f;
-        g.drawText("LIFE: " + this.heroAircraft.getHp(), x, y, mPaint);
+        g.drawText("LIFE: " + (gameOverHandled ? 0 : heroAircraft.getHp()), x, y, mPaint);
 
         if (battleMode) {
             float rightX = Main.WINDOW_WIDTH - Math.max(24f, safeInsetRight + 24f);

@@ -32,6 +32,7 @@ import okhttp3.Call;
 public class ScoreBoardActivity extends Activity {
     static final String EXTRA_SHOW_CLOUD = "edu.hitsz.extra.SHOW_CLOUD";
     private static final String TAG = "ScoreBoardActivity";
+    private static final String STATE_ADD_DIALOG = "add_dialog";
 
     private final LanPermissionHelper lanPermission = new LanPermissionHelper(this);
     private GameDifficulty difficulty;
@@ -144,6 +145,14 @@ public class ScoreBoardActivity extends Activity {
         syncCloudButton.setOnClickListener(view -> syncLocalScoresToCloud());
 
         updateModeUi();
+        if (!showCloud && savedInstanceState != null) {
+            Bundle draft = savedInstanceState.getBundle(STATE_ADD_DIALOG);
+            if (draft != null) {
+                // 先按原难度创建弹窗，再由 Android 恢复昵称、分数和输入焦点。
+                showAddDialog();
+                activeDialog.onRestoreInstanceState(draft);
+            }
+        }
     }
 
     @Override
@@ -175,6 +184,12 @@ public class ScoreBoardActivity extends Activity {
     protected void onSaveInstanceState(Bundle outState) {
         outState.putString(GameActivity.EXTRA_DIFFICULTY, difficulty.name());
         outState.putBoolean(EXTRA_SHOW_CLOUD, showCloud);
+        // 只保存仍在编辑的手动录入框。提交后按钮已禁用，旋转时不再恢复，以免重复入榜。
+        if (activeDialog != null && activeDialog.isShowing()
+                && activeDialog.findViewById(R.id.score_entry_score) != null
+                && activeDialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled()) {
+            outState.putBundle(STATE_ADD_DIALOG, activeDialog.onSaveInstanceState());
+        }
         super.onSaveInstanceState(outState);
     }
 

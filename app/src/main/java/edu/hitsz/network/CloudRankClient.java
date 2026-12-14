@@ -60,6 +60,17 @@ public final class CloudRankClient {
     public record SyncResult(int synced, int skipped) {
     }
 
+    /** 三个接口都返回业务状态码，单条上传和批量同步另带各自的结果。 */
+    private static final class RankReply {
+        int code;
+        String message;
+        String status;
+        Boolean inserted;
+        CloudRankItem record;
+        Integer synced;
+        Integer skipped;
+    }
+
     /** 可取消的分片批量同步任务句柄，供页面销毁时中止后续分片。 */
     public static final class SyncTask {
         private volatile boolean cancelled;
@@ -115,13 +126,7 @@ public final class CloudRankClient {
             @Override
             public void onResponse(Call c, Response rawResponse) {
                 try (Response response = rawResponse) {
-                    String bodyStr = readBodyString(response);
-                    if (!response.isSuccessful()) {
-                        dispatchFailure(callbackExecutor, callback,
-                                "HTTP " + response.code() + ": " + extractMessage(bodyStr));
-                        return;
-                    }
-                    List<CloudRankItem> items = GSON.fromJson(bodyStr, RANK_LIST_TYPE);
+                    List<CloudRankItem> items = GSON.fromJson(readSuccessBody(response), RANK_LIST_TYPE);
                     List<ScoreRecord> records = new ArrayList<>();
                     if (items != null) {
                         for (CloudRankItem item : items) {
@@ -162,31 +167,10 @@ public final class CloudRankClient {
             @Override
             public void onResponse(Call c, Response rawResponse) {
                 try (Response response = rawResponse) {
-                    String bodyStr = readBodyString(response);
-                    if (!response.isSuccessful()) {
-                        dispatchFailure(callbackExecutor, callback,
-                                "HTTP " + response.code() + ": " + extractMessage(bodyStr));
-                        return;
-                    }
-                    boolean inserted = true;
-                    long serverId = 0;
-                    try {
-                        JsonObject json = GSON.fromJson(bodyStr, JsonObject.class);
-                        if (json != null) {
-                            if (json.has("inserted")) {
-                                inserted = json.get("inserted").getAsBoolean();
-                            }
-                            if (json.has("record") && json.get("record").isJsonObject()) {
-                                JsonObject rec = json.getAsJsonObject("record");
-                                if (rec.has("id")) {
-                                    serverId = rec.get("id").getAsLong();
-                                }
-                            }
-                        }
-                    } catch (JsonSyntaxException ignored) {
-                        // HTTP 已返回成功，响应体解析失败时沿用默认上传结果。
-                    }
-                    UploadResult result = new UploadResult(inserted, serverId);
+                    RankReply reply = readRankReply(response);
+                    // 讲义的简短应答只有 code，本项目另用 inserted=false 标识重复上传。
+                    UploadResult result = new UploadResult(!Boolean.FALSE.equals(reply.inserted),
+                            reply.record == null ? 0 : reply.record.id);
                     callbackExecutor.execute(() -> callback.onSuccess(result));
                 } catch (IOException e) {
                     onFailure(c, e);
@@ -251,17 +235,14 @@ public final class CloudRankClient {
                     if (task.isCancelled()) {
                         return;
                     }
-                    String bodyStr = readBodyString(response);
-                    if (!response.isSuccessful()) {
-                        String error = "HTTP " + response.code() + ": " + extractMessage(bodyStr);
-                        task.dispatch(callbackExecutor, () -> callback.onFailure(error));
-                        return;
+                    RankReply reply = readRankReply(response);
+                    // 新增和跳过的条数之和应等于本批提交数，确认完整后再发下一批。
+                    if (reply.synced == null || reply.skipped == null || reply.synced < 0
+                            || reply.skipped < 0 || reply.synced + reply.skipped != chunk.size()) {
+                        throw new IOException("服务端未确认本批成绩的同步结果");
                     }
-                    JsonObject json = GSON.fromJson(bodyStr, JsonObject.class);
-                    int synced = json != null && json.has("synced") ? json.get("synced").getAsInt() : 0;
-                    int skipped = json != null && json.has("skipped") ? json.get("skipped").getAsInt() : 0;
-                    int nextSynced = accSynced + synced;
-                    int nextSkipped = accSkipped + skipped;
+                    int nextSynced = accSynced + reply.synced;
+                    int nextSkipped = accSkipped + reply.skipped;
                     if (end < allItems.size()) {
                         sendSyncChunk(task, url, allItems, end, chunkSize,
                                 nextSynced, nextSkipped, callbackExecutor, callback);
@@ -271,8 +252,6 @@ public final class CloudRankClient {
                     }
                 } catch (IOException e) {
                     onFailure(c, e);
-                } catch (JsonSyntaxException e) {
-                    task.dispatch(callbackExecutor, () -> callback.onFailure("同步响应解析失败"));
                 }
             }
         });
@@ -296,11 +275,9 @@ public final class CloudRankClient {
             @Override
             public void onResponse(Call c, Response rawResponse) {
                 try (Response response = rawResponse) {
-                    String bodyStr = readBodyString(response);
-                    if (!response.isSuccessful()) {
-                        dispatchFailure(callbackExecutor, callback,
-                                "HTTP " + response.code() + ": " + extractMessage(bodyStr));
-                        return;
+                    RankReply reply = readRankReply(response);
+                    if (!"ok".equalsIgnoreCase(reply.status)) {
+                        throw new IOException("云榜服务未就绪，请检查服务器地址和端口");
                     }
                     callbackExecutor.execute(() -> callback.onSuccess("服务端连接正常"));
                 } catch (IOException e) {
@@ -311,9 +288,28 @@ public final class CloudRankClient {
         return call;
     }
 
-    private static String readBodyString(Response response) throws IOException {
+    private static String readSuccessBody(Response response) throws IOException {
         ResponseBody body = response.body();
-        return body == null ? "" : body.string();
+        String text = body == null ? "" : body.string();
+        if (!response.isSuccessful()) {
+            throw new IOException("HTTP " + response.code() + ": " + extractMessage(text));
+        }
+        return text;
+    }
+
+    /** 连错端口时普通网页也可能返回 HTTP 200，还需确认云榜的 JSON 业务状态。 */
+    private static RankReply readRankReply(Response response) throws IOException {
+        RankReply reply;
+        try {
+            reply = GSON.fromJson(readSuccessBody(response), RankReply.class);
+        } catch (JsonSyntaxException e) {
+            throw new IOException("云榜响应格式异常，请检查服务器地址和端口", e);
+        }
+        if (reply == null || reply.code != 200) {
+            String message = reply == null ? null : reply.message;
+            throw new IOException(message == null || message.isBlank() ? "云榜服务未确认请求成功" : message);
+        }
+        return reply;
     }
 
     private static String extractMessage(String bodyStr) {
@@ -322,7 +318,7 @@ public final class CloudRankClient {
         }
         try {
             JsonObject json = GSON.fromJson(bodyStr, JsonObject.class);
-            if (json != null && json.has("message")) {
+            if (json != null && json.has("message") && json.get("message").isJsonPrimitive()) {
                 return json.get("message").getAsString();
             }
         } catch (JsonSyntaxException ignored) {

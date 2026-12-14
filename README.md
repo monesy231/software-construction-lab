@@ -37,8 +37,8 @@
 - 自动射击、敌机生成和移动、碰撞判定、击落计分及出界对象清理。
 - 道具掉落与效果处理，保留原项目的敌机工厂、射击策略和道具观察者等结构。
 - 生命值归零后显示本局难度和得分。输入昵称保存本局成绩后，会打开对应难度的排行榜。也可以直接再玩一局或返回菜单。
-- 切到后台或锁屏时暂停游戏与音频，返回前台可继续本局。
-- 窗口尺寸变化时，背景随画布调整，英雄机、敌机、子弹和道具按比例换算位置，本局得分和血量保留。Boss 贴图宽于窗口时居中显示。
+- 切到后台或锁屏时暂停绘制与音频。单机返回前台可继续本局，联机若连接中断会提示重新匹配。
+- 切换深色模式不会重开对局。窗口尺寸变化时，背景随画布调整，英雄机、敌机、子弹和道具按比例换算位置，本局得分和血量保留。Boss 贴图宽于窗口时居中显示。
 
 实验三按讲义和两份课程示例实现。`MainActivity` 从 XML 加载难度菜单，用控件监听器响应操作，将音频设置保存到 `SharedPreferences`，通过 `Intent` 传递难度和音频设置。参考 `HandlerDemo(1).rar`，对局结束时，游戏线程通过 `Handler.obtainMessage()` 创建消息并用 `sendToTarget()` 发送。消息的 `what` 标识结束事件，`arg1` 是得分，`obj` 是结束时间戳。静态内部类 `GameHandler` 通过弱引用访问 `GameActivity`，在主线程处理结算。页面恢复前台后显示待处理的结算，销毁时关闭已有弹窗。
 
@@ -49,7 +49,7 @@
 ## 实验四本地排行榜
 
 - 在主菜单打开**本地排行榜**时先查看简单榜，可切换到普通或困难榜。列表显示名次、昵称、得分和记录时间，并高亮第一名。
-- 在排行榜内可使用**添加记录**手动录入昵称和得分，或通过行末按钮确认删除指定记录。每档按得分降序排列，同分时较新的记录优先。
+- 在排行榜内可使用**添加记录**手动录入昵称和得分，旋转屏幕时保留未提交的输入。行末按钮用于确认删除指定记录。每档按得分降序排列，同分时较新的记录优先。
 - `ScoreBoardActivity` 使用 `ListView` 和自定义 `RankAdapter` 复用行视图，记录变更后调用 `notifyDataSetChanged()` 刷新列表。两种存储实现共用 `ScoreDao` 接口，应用使用 `RankDbHelper` 管理私有 SQLite 数据库 `rank.db`。存储操作在后台执行，成绩在应用重启后仍可读取。
 
 ## 实验五网络功能（云端全服排行榜同步 + 双人实时得分对战）
@@ -67,14 +67,16 @@
 - **双人实时得分对战 TCP Socket 服务（`BattleSocketServer`，默认端口 `8888`）**：基于原生 `ServerSocket`，每客户端独立线程，采用 UTF-8 `println` / `readLine` 换行分帧 JSON 协议（`BattleMatchmaker` + `BattleRoom` + `PlayerSession`）。
   - **配对开局**：支持同难度快速匹配队列与指定房间号配对，凑齐 2 人后同步广播 `START`。
   - **实时转发**：接收 `STATE`（分数、生命值、存活状态）并即时转发 `OPPONENT_STATE` 给对手。
-  - **结算裁决**：一方先阵亡时保留观战并持续同步存活对手得分；双方均阵亡（或对手断线）时由服务端裁决 `WIN` / `LOSE` / `DRAW` 并同步广播 `GAME_OVER`。
+  - 一方先阵亡后可继续观战，查看对手的实时得分。一方中途断线时，服务端保留其最后上报的得分，另一方可继续游戏。双方均结束后按分数判定 `WIN` / `LOSE` / `DRAW`，向在线玩家发送 `GAME_OVER`。
 
 ### 2. Android 客户端（`edu.hitsz.network` 与页面集成）
 
 - 在 `AndroidManifest.xml` 中声明 `INTERNET`、`ACCESS_WIFI_STATE`、`ACCESS_LOCAL_NETWORK` 权限并配置 `android:usesCleartextTraffic="true"`；在 Android 17（API 37+）访问局域网服务器前通过 `LocalNetworkPermission` / `LanPermissionHelper` 动态申请局域网访问权限。
 - **服务端地址配置**默认连接 `10.0.2.2`（模拟器访问宿主机），HTTP 端口 `8080`、Socket 端口 `8888`。「测试连接」会按设置页当前填写的地址和端口，分别显示云排行榜和对战的连接结果。设置与探测由 `ServerConfig` 和 `ServerSettingsDialog` 实现。
-- **云端全服排行榜同步（`CloudRankClient` + `ScoreBoardActivity` + `GameActivity`）**：全局复用单例 `OkHttpClient` 经 `enqueue()` 异步请求、`Gson` 解析并在主线程刷新 `ListView`。单机与对战结算保存成绩时同时写入本地 SQLite 与上传云端（离线或拒权时平滑降级保留本地记录），排行榜页支持「本地排行榜 / 云端全服榜」双标签切换及按每批 100 条自动分片将全部本地成绩幂等同步到云端。
+- **云端全服排行榜同步（`CloudRankClient` + `ScoreBoardActivity` + `GameActivity`）**：全局复用单例 `OkHttpClient` 经 `enqueue()` 异步请求、`Gson` 解析并在主线程刷新 `ListView`。单机与对战成绩先写入本地 SQLite，再上传云端（离线或拒权时平滑降级保留本地记录），排行榜页支持「本地排行榜 / 云端全服榜」双标签切换及按每批 100 条自动分片将全部本地成绩幂等同步到云端。
 - **双人实时得分对战（`BattleSocketClient` + `BattleSessionHolder` + `BattleLobbyActivity` + `Game` + `GameActivity`）**：子线程建连与阻塞 `readLine()` 收帧、独立写线程 `println()` 发帧、主线程 `Executor` 刷新界面。游戏画布右上角实时显示对手昵称、得分与生命状态，分数或血量变化即时同步并约每 500ms 维持心跳；本方先阵亡时弹窗实时追踪对手分数直至双方结束并展示权威结算结果。
+
+等待对手时重建页面会恢复本方阵亡状态和对手最新分数。结算后，画面、弹窗与上传成绩使用同一份服务端结果。保存中断后，页面重建会沿用原昵称和局号继续提交。云端未确认成功时，成绩仍保留在本地，可在排行榜中手动补传。
 
 ### 3. 启动独立服务端与联调
 
@@ -147,6 +149,8 @@ AircraftWar2026/
 │   │   │   ├── MainActivity.java     # 难度选择与音频开关
 │   │   │   ├── GameActivity.java     # 游戏入口、前后台切换、GameHandler 与结算
 │   │   │   ├── ScoreBoardActivity.java # 分难度排行榜与记录管理
+│   │   │   ├── BattleLobbyActivity.java # 双人匹配和房间选择
+│   │   │   ├── network/              # 服务器设置、云榜请求和对战连接
 │   │   │   ├── application/          # 游戏循环、绘制、图片缓存、触控与难度规则
 │   │   │   ├── aircraft/             # 飞机模型
 │   │   │   ├── bullet/               # 子弹模型
@@ -156,8 +160,9 @@ AircraftWar2026/
 │   │   │   ├── strategy/             # 射击策略
 │   │   │   └── music/                # MusicManager、MyMediaPlayer 与 MySoundPool
 │   │   └── res/                      # Android 图片、布局、音频与样式资源
-│   └── test/java/edu/hitsz/          # JUnit 4 单元测试（HeroAircraftTest、GameCoreLogicTest）
+│   └── test/java/edu/hitsz/          # JUnit 4 游戏逻辑与网络测试
 ├── docs/                             # 实验二 AI 使用日志与备用素材
+├── server/MyServer/                  # HTTP 云榜和 Socket 对战服务端及测试
 └── gradle/                           # Gradle Wrapper
 ```
 
@@ -166,6 +171,8 @@ AircraftWar2026/
 | [实验二 AI 使用日志](docs/实验二AI使用日志.md) | 查看迁移过程中使用 AI 的情况、实际修改和验证记录 |
 
 ## 验证与提交记录
+
+2026-12-14 在两台 API 37 模拟器上验证了双人匹配、实时得分、先阵亡等待和双方结算。等待时切换深色模式、调整系统字号后仍能收到最新比分，结算后重建页面仍可上传。另验证了断网保存、恢复联网后重复同步去重，以及本地排行榜录入时旋转屏幕保留草稿。Android 端 28 项、服务端 14 项测试全部通过，Debug 和 Release 离线 Lint 均未报告问题。
 
 2026-12-01 的实验一至四版本构建出调试 APK，**12 项 JUnit 4 单元测试全部通过**（`HeroAircraftTest` 7 项、`GameCoreLogicTest` 5 项，0 失败、0 跳过），Debug 和 Release 的 **Android Lint 均为 0 错误、0 警告**。2026-11-30 在 API 37 模拟器上另行验收了菜单、游戏操作、成绩录入及排行榜持久化。
 

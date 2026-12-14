@@ -21,10 +21,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- 声明 configChanges，旋转或分屏时不重建 Activity，交由 Game.surfaceChanged() 按比例缩放续玩。 -->
+        <!-- 切换深色模式不重开对局。旋转、分屏时由 Game.surfaceChanged() 缩放画面。 -->
         <activity
             android:name=".GameActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
             android:exported="false" />
         <!-- 排行榜由主菜单或结算页打开，支持本地与云端全服榜切换。 -->
         <activity android:name=".ScoreBoardActivity" android:exported="false" />

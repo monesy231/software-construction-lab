@@ -16,6 +16,8 @@ import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
+import com.google.gson.Gson;
+
 import java.lang.ref.WeakReference;
 import java.util.UUID;
 import java.util.function.IntConsumer;
@@ -50,6 +52,9 @@ public class GameActivity extends Activity {
     private static final String STATE_RESULT_NAME = "result_name";
     private static final String STATE_RESULT_SAVED = "result_saved";
     private static final String STATE_RESULT_ROUND = "result_round";
+    private static final String STATE_BATTLE_RESULT = "battle_result";
+    private static final String STATE_SUBMITTED_NAME = "submitted_name";
+    private static final String STATE_OPEN_CLOUD = "open_cloud";
     private static final int MSG_GAME_OVER = 1;
 
     private final LanPermissionHelper lanPermission = new LanPermissionHelper(this);
@@ -74,6 +79,7 @@ public class GameActivity extends Activity {
     private Integer resultScore;
     private long resultTime;
     private String draftName;
+    private String submittedName;
     private String resultRound;
 
     // 双人实时对战状态。
@@ -106,7 +112,28 @@ public class GameActivity extends Activity {
         battleMode = getIntent().getBooleanExtra(EXTRA_BATTLE_MODE, false);
         audioEnabled = getIntent().getBooleanExtra(EXTRA_AUDIO_ENABLED, true);
 
-        if (battleMode) {
+        difficulty = GameDifficulty.fromName(getIntent().getStringExtra(EXTRA_DIFFICULTY));
+        draftName = serverConfig.getLastPlayerName();
+        if (savedInstanceState != null && savedInstanceState.containsKey(STATE_RESULT_SCORE)) {
+            resultScore = savedInstanceState.getInt(STATE_RESULT_SCORE);
+            resultTime = savedInstanceState.getLong(STATE_RESULT_TIME);
+            resultRound = savedInstanceState.getString(STATE_RESULT_ROUND);
+            draftName = savedInstanceState.getString(STATE_RESULT_NAME);
+            submittedName = savedInstanceState.getString(STATE_SUBMITTED_NAME);
+            resultSaved = savedInstanceState.getBoolean(STATE_RESULT_SAVED);
+            openCloudAfterSave = savedInstanceState.getBoolean(STATE_OPEN_CLOUD);
+            // 结算后连接已经关闭，重建页面时直接恢复服务端的最终报文。
+            String json = savedInstanceState.getString(STATE_BATTLE_RESULT);
+            if (json != null) {
+                battleResult = new Gson().fromJson(json, BattleMessage.class);
+                battleSettled = true;
+                battleRoomId = battleResult.roomId;
+                battleSelfName = battleResult.selfName;
+                opponentName = battleResult.opponentName;
+                opponentScore = battleResult.opponentScore;
+            }
+        }
+        if (battleMode && !battleSettled) {
             // 大厅已建立连接。以服务端分配的房间和难度开局，沿用同一条 Socket 连接。
             BattleSessionHolder holder = BattleSessionHolder.getInstance();
             if (!holder.hasActiveSession()) {
@@ -119,18 +146,6 @@ public class GameActivity extends Activity {
             opponentName = holder.getOpponentName();
             opponentScore = holder.getOpponentScore();
             opponentHp = holder.getOpponentHp();
-        } else {
-            // 单机页面重建时，恢复上次结算的分数、昵称草稿和保存进度。
-            difficulty = GameDifficulty.fromName(getIntent().getStringExtra(EXTRA_DIFFICULTY));
-            if (savedInstanceState != null && savedInstanceState.containsKey(STATE_RESULT_SCORE)) {
-                resultScore = savedInstanceState.getInt(STATE_RESULT_SCORE);
-                resultTime = savedInstanceState.getLong(STATE_RESULT_TIME);
-                draftName = savedInstanceState.getString(STATE_RESULT_NAME);
-                resultSaved = savedInstanceState.getBoolean(STATE_RESULT_SAVED);
-                resultRound = savedInstanceState.getString(STATE_RESULT_ROUND);
-            } else {
-                draftName = serverConfig.getLastPlayerName();
-            }
         }
 
         musicManager = new MusicManager(this, audioEnabled);
@@ -148,8 +163,17 @@ public class GameActivity extends Activity {
             case HARD -> new HardGame(this, musicManager, onGameOver);
         };
 
+        if (resultScore != null) {
+            game.showFinishedScore(resultScore);
+        }
         if (battleMode) {
-            initBattleConnection();
+            BattleSessionHolder holder = BattleSessionHolder.getInstance();
+            game.enableBattleMode(opponentName, (score, hp) -> holder.sendState(score, hp, true));
+            if (battleSettled) {
+                drawBattleResult();
+            } else {
+                initBattleConnection();
+            }
             registerBattleBackCallback();
         }
         setContentView(game);
@@ -158,7 +182,6 @@ public class GameActivity extends Activity {
     /** 将本方分数和生命值发给服务端，在主线程把对手状态更新到画布和等待弹窗。 */
     private void initBattleConnection() {
         BattleSessionHolder holder = BattleSessionHolder.getInstance();
-        game.enableBattleMode(opponentName, (score, hp) -> holder.sendState(score, hp, true));
 
         battleListener = new BattleSocketClient.Listener() {
             @Override
@@ -190,6 +213,9 @@ public class GameActivity extends Activity {
                 opponentName = oppName;
                 opponentScore = oppScore;
                 opponentHp = oppHp;
+                // 页面切换期间也可能收到等待通知。恢复本方最终分数后不能再启动游戏线程。
+                resultScore = selfScore;
+                game.showFinishedScore(selfScore);
                 game.updateOpponentState(oppName, oppScore, oppHp, true, false);
                 showOrUpdateBattleWaitingDialog();
             }
@@ -225,10 +251,9 @@ public class GameActivity extends Activity {
                 dismissDialogQuietly(confirmExitDialog);
                 confirmExitDialog = null;
 
-                game.updateOpponentState(opponentName, opponentScore, 0, false,
-                        "OPPONENT_DISCONNECTED".equals(result.reason));
-                game.setBattleFinalOverlay(resolveBattleTitle(result.result),
-                        "我方: " + resultScore + "  |  对手: " + opponentScore);
+                // 弹窗、画布和保存操作都使用服务端裁决的分数。
+                game.showFinishedScore(resultScore);
+                drawBattleResult();
                 showBattleSettlementIfReady();
             }
 
@@ -247,6 +272,13 @@ public class GameActivity extends Activity {
             }
         };
         holder.attachListener(battleListener);
+    }
+
+    private void drawBattleResult() {
+        game.updateOpponentState(opponentName, opponentScore, 0, false,
+                "OPPONENT_DISCONNECTED".equals(battleResult.reason));
+        game.setBattleFinalOverlay(resolveBattleTitle(battleResult.result),
+                "我方: " + resultScore + "  |  对手: " + opponentScore);
     }
 
     /** Android 13 起通过系统返回回调处理退房，旧版本在 onKeyDown 中处理。 */
@@ -318,16 +350,21 @@ public class GameActivity extends Activity {
         super.onPause();
     }
 
-    /** 保存单机结算进度。重建后继续使用同一局号，避免再次保存时重复入榜。 */
+    /** 等待对手和结算时都要保留本局信息。重试沿用原局号，避免重复入榜。 */
     @Override
     protected void onSaveInstanceState(Bundle outState) {
-        if (!battleMode && resultScore != null) {
+        if (resultScore != null) {
             outState.putInt(STATE_RESULT_SCORE, resultScore);
             outState.putLong(STATE_RESULT_TIME, resultTime);
             outState.putString(STATE_RESULT_NAME, resultEntry == null
                     ? draftName : resultEntry.name.getText().toString());
             outState.putBoolean(STATE_RESULT_SAVED, resultSaved);
             outState.putString(STATE_RESULT_ROUND, resultRound);
+            outState.putString(STATE_SUBMITTED_NAME, submittedName);
+            outState.putBoolean(STATE_OPEN_CLOUD, openCloudAfterSave);
+            if (battleResult != null) {
+                outState.putString(STATE_BATTLE_RESULT, new Gson().toJson(battleResult));
+            }
         }
         super.onSaveInstanceState(outState);
     }
@@ -376,17 +413,17 @@ public class GameActivity extends Activity {
 
     /** GameHandler 在主线程分发结算消息，单机可直接保存，对战须等待服务端结果。 */
     private void onLocalGameOver(int score, long endedAt) {
+        // 忽略结算后迟到的本地回调，避免覆盖已经展示的比分和局号。
+        if (battleSettled || resultScore != null || battleDisconnectReason != null) {
+            return;
+        }
         resultScore = score;
         resultTime = endedAt;
         resultRound = UUID.randomUUID().toString();
         if (battleMode) {
             // 对战模式下立即上报 DEAD + 最终得分，由服务端判定等待或双方同步结算。
             BattleSessionHolder.getInstance().sendDead(score);
-            if (battleSettled) {
-                showBattleSettlementIfReady();
-            } else {
-                showOrUpdateBattleWaitingDialog();
-            }
+            showOrUpdateBattleWaitingDialog();
         } else {
             showPendingResult();
         }
@@ -460,8 +497,7 @@ public class GameActivity extends Activity {
                 .setPositiveButton(R.string.battle_save_and_upload, null)
                 .show();
 
-        resultDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(
-                view -> saveAndUploadBattleResult());
+        bindSaveButton();
     }
 
     private void showBattleDisconnectedIfReady() {
@@ -496,33 +532,6 @@ public class GameActivity extends Activity {
         return getString(R.string.battle_result_draw);
     }
 
-    /** 使用匹配时的昵称保存本方成绩，本地写入成功后再上传。 */
-    private void saveAndUploadBattleResult() {
-        String playerName = battleSelfName;
-        GameDifficulty selected = difficulty;
-        int score = resultScore != null ? resultScore : 0;
-        long playedAt = resultTime > 0 ? resultTime : System.currentTimeMillis();
-        String round = resultRound != null ? resultRound : UUID.randomUUID().toString();
-
-        setDialogButtonsEnabled(resultDialog, false);
-        ScoreStorage.run(this, dao -> {
-            dao.add(selected, playerName, score, playedAt, round);
-            return null;
-        }).whenCompleteAsync((unused, failure) -> {
-            if (isFinishing() || isDestroyed()) {
-                return;
-            }
-            if (failure != null) {
-                Log.e(TAG, "Could not save battle result locally", failure);
-                setDialogButtonsEnabled(resultDialog, true);
-                Toast.makeText(this, R.string.ranking_save_failed, Toast.LENGTH_LONG).show();
-                return;
-            }
-            uploadToCloudAndFinish(selected, playerName, score, playedAt, round,
-                    R.string.battle_upload_done, R.string.battle_upload_local_only);
-        }, getMainExecutor());
-    }
-
     private void showPendingResult() {
         if (!resumed || resultScore == null || isFinishing() || isDestroyed()) {
             return;
@@ -550,17 +559,27 @@ public class GameActivity extends Activity {
                 .show();
         resultEntry = new ScoreEntry(resultDialog, false);
         resultEntry.name.setText(draftName);
-        // 在 show() 后替换默认按钮监听，校验失败时弹窗会保留已输入的昵称。
-        resultDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> saveResult());
+        bindSaveButton();
     }
 
-    /** 校验昵称后在后台保存成绩，再回到主线程处理结果。 */
-    private void saveResult() {
-        String playerName = resultEntry.readName();
-        if (playerName == null) {
-            return;
+    private void bindSaveButton() {
+        // show() 后替换按钮监听，昵称校验失败时保留弹窗。
+        resultDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            String name = battleMode ? battleSelfName : resultEntry.readName();
+            if (name != null) {
+                serverConfig.saveLastPlayerName(name);
+                saveRound(name);
+            }
+        });
+        // SQLite 可能已写入、云端尚未回复。重建后按原昵称和局号继续，不能再改名提交。
+        if (submittedName != null) {
+            saveRound(submittedName);
         }
-        serverConfig.saveLastPlayerName(playerName);
+    }
+
+    /** 两种模式共用一次本地保存和云端上传，始终提交同一份成绩。 */
+    private void saveRound(String playerName) {
+        submittedName = playerName;
         GameDifficulty selected = difficulty;
         int score = resultScore;
         long playedAt = resultTime;
@@ -575,12 +594,18 @@ public class GameActivity extends Activity {
             }
             if (failure != null) {
                 Log.e(TAG, "Could not save game result", failure);
+                submittedName = null;
                 setSavePending(false);
-                resultEntry.name.setError(getString(R.string.ranking_save_failed));
+                if (battleMode) {
+                    Toast.makeText(this, R.string.ranking_save_failed, Toast.LENGTH_LONG).show();
+                } else {
+                    resultEntry.name.setError(getString(R.string.ranking_save_failed));
+                }
                 return;
             }
             uploadToCloudAndFinish(selected, playerName, score, playedAt, round,
-                    R.string.ranking_upload_success, R.string.ranking_upload_offline);
+                    battleMode ? R.string.battle_upload_done : R.string.ranking_upload_success,
+                    battleMode ? R.string.battle_upload_local_only : R.string.ranking_upload_offline);
         }, getMainExecutor());
     }
 
@@ -663,9 +688,11 @@ public class GameActivity extends Activity {
 
     /** 保存期间禁用输入框和按钮，防止重复提交。 */
     private void setSavePending(boolean pending) {
-        resultEntry.name.setEnabled(!pending);
-        resultDialog.setCancelable(!pending);
-        resultDialog.setCanceledOnTouchOutside(!pending);
+        if (!battleMode) {
+            resultEntry.name.setEnabled(!pending);
+            resultDialog.setCancelable(!pending);
+            resultDialog.setCanceledOnTouchOutside(!pending);
+        }
         setDialogButtonsEnabled(resultDialog, !pending);
     }
 

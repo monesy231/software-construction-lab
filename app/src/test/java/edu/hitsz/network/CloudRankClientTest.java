@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Type;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
@@ -54,12 +55,13 @@ public class CloudRankClientTest {
     private volatile boolean running;
     private volatile boolean truncateResponses;
     private volatile int truncateSyncResponseNumber;
+    private volatile String responseOverride;
     private String baseUrl;
     private long seqId = 1L;
 
     @Before
     public void setUp() throws IOException {
-        serverSocket = new ServerSocket(0);
+        serverSocket = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
         running = true;
         baseUrl = "http://127.0.0.1:" + serverSocket.getLocalPort();
         serverThread = new Thread(this::serveLoop, "MockHttpRankServer");
@@ -215,6 +217,57 @@ public class CloudRankClientTest {
         assertEquals(250, secondRef.get().skipped());
     }
 
+    /** 连错地址可能收到 HTTP 200 的网页，业务报错也可能使用 HTTP 200。 */
+    @Test
+    public void httpOkShouldNotHideWrongEndpointOrServiceError() {
+        assertRejectedReply("<html>Welcome</html>", "云榜响应格式异常，请检查服务器地址和端口");
+        assertRejectedReply("{\"code\":500,\"message\":\"busy\"}", "busy");
+    }
+
+    private void assertRejectedReply(String body, String expectedError) {
+        responseOverride = body;
+        var item = new CloudRankItem("Pilot", 100, GameDifficulty.NORMAL, 1000L, "wrong-endpoint");
+        var health = new ResultProbe<String>();
+        var upload = new ResultProbe<CloudRankClient.UploadResult>();
+        var sync = new ResultProbe<CloudRankClient.SyncResult>();
+        CloudRankClient.checkHealth(baseUrl, Runnable::run, health);
+        CloudRankClient.uploadRank(baseUrl, item, Runnable::run, upload);
+        CloudRankClient.syncBatch(baseUrl, List.of(item), Runnable::run, sync);
+
+        assertEquals(expectedError, health.assertFailure());
+        assertEquals(expectedError, upload.assertFailure());
+        assertEquals(expectedError, sync.assertFailure());
+    }
+
+    /** 单条上传兼容讲义的简短应答，健康检查和批量同步还要核对各自的结果。 */
+    @Test
+    public void codeAloneShouldOnlyConfirmSingleUpload() throws Exception {
+        responseOverride = "{\"code\":200}";
+        var item = new CloudRankItem("Pilot", 100, GameDifficulty.NORMAL, 1000L, "minimal");
+        var upload = new ResultProbe<CloudRankClient.UploadResult>();
+        var health = new ResultProbe<String>();
+        var sync = new ResultProbe<CloudRankClient.SyncResult>();
+        CloudRankClient.uploadRank(baseUrl, item, Runnable::run, upload);
+        CloudRankClient.checkHealth(baseUrl, Runnable::run, health);
+        CloudRankClient.syncBatch(baseUrl, List.of(item), Runnable::run, sync);
+
+        assertTrue(upload.result.get(5, TimeUnit.SECONDS).inserted());
+        health.assertFailure();
+        sync.assertFailure();
+    }
+
+    @Test
+    public void unconfirmedBatchShouldStopBeforeNextChunk() {
+        responseOverride = "{\"code\":200,\"synced\":0,\"skipped\":0}";
+        var first = new CloudRankItem("Pilot A", 100, GameDifficulty.EASY, 1000L, "a");
+        var second = new CloudRankItem("Pilot B", 200, GameDifficulty.EASY, 2000L, "b");
+        var sync = new ResultProbe<CloudRankClient.SyncResult>();
+        CloudRankClient.syncBatch(baseUrl, List.of(first, second), 1, Runnable::run, sync);
+
+        sync.assertFailure();
+        assertEquals(1, syncRequestCount.get());
+    }
+
     /** 已收到响应头仍可能中途断流，三个接口都要通知调用方失败。 */
     @Test
     public void interruptedResponseShouldReportFailureForFetchUploadAndHealth() throws Exception {
@@ -343,10 +396,14 @@ public class CloudRankClientTest {
         }
 
         void assertInterruptedResponse() {
+            assertEquals("unexpected end of stream", assertFailure());
+        }
+
+        String assertFailure() {
             ExecutionException error = assertThrows(ExecutionException.class,
                     () -> result.get(5, TimeUnit.SECONDS));
-            assertEquals("unexpected end of stream", error.getCause().getMessage());
             assertEquals(1, callbackCount.get());
+            return error.getCause().getMessage();
         }
     }
 
@@ -388,10 +445,15 @@ public class CloudRankClientTest {
         String statusText = "OK";
         String responseJson;
         boolean truncate = truncateResponses;
-        if (path.startsWith("/api/health")) {
-            responseJson = "{\"code\":200,\"status\":\"ok\"}";
-        } else if (path.startsWith("/api/ranks/sync")) {
+        boolean sync = path.startsWith("/api/ranks/sync");
+        if (sync) {
             truncate |= syncRequestCount.incrementAndGet() == truncateSyncResponseNumber;
+        }
+        if (responseOverride != null) {
+            responseJson = responseOverride;
+        } else if (path.startsWith("/api/health")) {
+            responseJson = "{\"code\":200,\"status\":\"ok\"}";
+        } else if (sync) {
             List<CloudRankItem> items = gson.fromJson(body, ITEM_LIST_TYPE);
             if (items.size() > MOCK_SERVER_MAX_BATCH) {
                 statusCode = 400;
